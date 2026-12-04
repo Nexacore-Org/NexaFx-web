@@ -7,4 +7,5 @@ export const queryKeys = {
   notifications: ["notifications"],
   profile: ["profile"],
   schedules: ["schedules"],
+  dataExport: ["data-export"],
 };
