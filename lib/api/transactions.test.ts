@@ -1,73 +1,12 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import {
-  createWithdrawal,
-  createDeposit,
-  MissingTransactionIdError,
-} from "./transactions";
-
-describe("transaction creation request bodies", () => {
-  const fetchMock = vi.fn();
-
-  beforeEach(() => {
-    fetchMock.mockReset();
-    vi.stubGlobal("fetch", fetchMock);
-  });
-
-  afterEach(() => {
-    vi.unstubAllGlobals();
-  });
-
-  function mockJsonResponse(payload: unknown) {
-    fetchMock.mockResolvedValueOnce({
-      ok: true,
-      status: 200,
-      headers: new Headers({ "content-type": "application/json" }),
-      json: async () => payload,
-      text: async () => JSON.stringify(payload),
-    });
-  }
-
-  it("createWithdrawal sends an object body, not a JSON string", async () => {
-    mockJsonResponse({ transaction: { id: "tx-1" } });
-
-    await createWithdrawal({ amount: 10, asset: "XLM" } as never);
-
-    const [, init] = fetchMock.mock.calls[0];
-    expect(typeof init.body).toBe("string");
-    const parsed = JSON.parse(init.body as string);
-    expect(parsed).toEqual({ amount: 10, asset: "XLM" });
-    expect(typeof parsed).toBe("object");
-  });
-
-  it("createDeposit sends an object body, not a JSON string", async () => {
-    mockJsonResponse({ transaction: { id: "tx-2" } });
-
-    await createDeposit({ amount: 5, asset: "USDC" } as never);
-
-    const [, init] = fetchMock.mock.calls[0];
-    expect(typeof init.body).toBe("string");
-    const parsed = JSON.parse(init.body as string);
-    expect(parsed).toEqual({ amount: 5, asset: "USDC" });
-    expect(typeof parsed).toBe("object");
-  });
-
-  it("createWithdrawal throws a typed error when no id is returned", async () => {
-    mockJsonResponse({});
-
-    await expect(
-      createWithdrawal({ amount: 10, asset: "XLM" } as never),
-    ).rejects.toBeInstanceOf(MissingTransactionIdError);
-  });
-
-  it("createDeposit throws a typed error when no id is returned", async () => {
-    mockJsonResponse({});
-
-    await expect(
-      createDeposit({ amount: 5, asset: "USDC" } as never),
-    ).rejects.toBeInstanceOf(MissingTransactionIdError);
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "@/lib/api-client";
-import { fetchTransaction } from "@/lib/api/transactions";
+import {
+  createDeposit,
+  createWithdrawal,
+  fetchTransaction,
+  fetchTransactions,
+  MissingTransactionIdError,
+} from "@/lib/api/transactions";
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -136,5 +75,73 @@ describe("fetchTransaction", () => {
     await expect(fetchTransaction("tx-1")).rejects.toMatchObject({
       isNetworkError: true,
     });
+  });
+});
+
+describe("fetchTransactions", () => {
+  it("sends the query to the endpoint and normalises the page", async () => {
+    const fetchSpy = mockJson(200, {
+      transactions: [{ id: "tx-7", type: "swap", amount: "3" }, { type: "x" }],
+      total: 21,
+    });
+
+    const result = await fetchTransactions({
+      limit: 10,
+      page: 1,
+      status: "pending",
+    });
+
+    const url = new URL(String(fetchSpy.mock.calls[0][0]));
+    expect(url.pathname).toBe("/api/transactions");
+    expect(Object.fromEntries(url.searchParams)).toEqual({
+      limit: "10",
+      page: "1",
+      status: "pending",
+    });
+    expect(result.transactions.map((tx) => tx.id)).toEqual(["tx-7"]);
+    expect(result).toMatchObject({ total: 21, totalPages: 3, page: 1 });
+  });
+
+  it("marks the development fallback", async () => {
+    vi.stubEnv("NODE_ENV", "development");
+    mockJson(500, { message: "Internal error" });
+    await expect(fetchTransactions()).resolves.toMatchObject({
+      isFallback: true,
+    });
+  });
+
+  it("rethrows in production", async () => {
+    vi.stubEnv("NODE_ENV", "production");
+    mockJson(500, { message: "Internal error" });
+    await expect(fetchTransactions()).rejects.toMatchObject({ status: 500 });
+  });
+});
+
+describe("transaction creation request bodies", () => {
+  const withdrawal = { amount: 10, currency: "XLM", destination: "GDEST" };
+  const deposit = { amount: 5, currency: "USDC" };
+
+  const fetchSpy = () => vi.mocked(globalThis.fetch);
+
+  beforeEach(() => {
+    mockJson(200, { transactionId: "tx-1" });
+  });
+
+  it.each([
+    ["createWithdrawal", () => createWithdrawal(withdrawal), withdrawal],
+    ["createDeposit", () => createDeposit(deposit), deposit],
+  ])("%s serialises the body exactly once", async (_name, run, expected) => {
+    await expect(run()).resolves.toEqual({ transactionId: "tx-1" });
+
+    const init = fetchSpy().mock.calls[0][1] as RequestInit;
+    expect(JSON.parse(init.body as string)).toEqual(expected);
+  });
+
+  it.each([
+    ["createWithdrawal", () => createWithdrawal(withdrawal)],
+    ["createDeposit", () => createDeposit(deposit)],
+  ])("%s throws a typed error without an id", async (_name, run) => {
+    mockJson(200, {});
+    await expect(run()).rejects.toBeInstanceOf(MissingTransactionIdError);
   });
 });
