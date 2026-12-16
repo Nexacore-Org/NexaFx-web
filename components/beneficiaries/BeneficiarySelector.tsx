@@ -2,7 +2,12 @@
 
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Search, ChevronDown, X, Users } from "lucide-react";
+import {
+  SearchIcon,
+  ChevronDownIcon,
+  XIcon,
+  UsersIcon,
+} from "@/components/ui/icons";
 import { cn } from "@/lib/utils";
 import {
   getBeneficiaries,
@@ -78,10 +83,10 @@ export function BeneficiarySelector({
         )}
       >
         <div className="flex items-center gap-2">
-          <Users className="size-4" />
+          <UsersIcon className="size-4" />
           <span>Choose saved recipient</span>
         </div>
-        <ChevronDown
+        <ChevronDownIcon
           className={cn(
             "size-4 transition-transform",
             isOpen && "rotate-180",
@@ -102,7 +107,7 @@ export function BeneficiarySelector({
           {/* Search */}
           <div className="sticky top-0 p-2 bg-popover border-b border-border">
             <div className="relative">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 size-3.5 text-muted-foreground" />
+              <SearchIcon className="absolute left-3 top-1/2 -translate-y-1/2 size-3.5 text-muted-foreground" />
               <input
                 type="text"
                 value={query}
@@ -122,7 +127,7 @@ export function BeneficiarySelector({
                   className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
                   aria-label="Clear search"
                 >
-                  <X className="size-3.5" />
+                  <XIcon className="size-3.5" />
                 </button>
               )}
             </div>

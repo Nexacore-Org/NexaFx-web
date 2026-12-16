@@ -19,7 +19,12 @@
 
 import { useState, useRef, useEffect, useCallback } from "react";
 import dynamic from "next/dynamic";
-import { Camera, X, AlertCircle, QrCode } from "lucide-react";
+import {
+  CameraIcon,
+  XIcon,
+  AlertCircleIcon,
+  QrCodeIcon,
+} from "@/components/ui/icons";
 import { cn } from "@/lib/utils";
 import { parseStellarUri } from "@/lib/stellar-uri";
 
@@ -221,7 +226,7 @@ function ScannerDialog({ onScan, onClose }: ScannerDialogProps) {
         {/* Header */}
         <div className="flex items-center justify-between p-4 border-b border-border">
           <div className="flex items-center gap-2">
-            <QrCode className="size-5 text-primary" />
+            <QrCodeIcon className="size-5 text-primary" />
             <h2 className="text-base font-semibold text-foreground">
               Scan QR Code
             </h2>
@@ -232,7 +237,7 @@ function ScannerDialog({ onScan, onClose }: ScannerDialogProps) {
             aria-label="Close scanner"
             className="p-1.5 rounded-full hover:bg-muted transition-colors"
           >
-            <X className="size-4 text-muted-foreground" />
+            <XIcon className="size-4 text-muted-foreground" />
           </button>
         </div>
 
@@ -240,13 +245,13 @@ function ScannerDialog({ onScan, onClose }: ScannerDialogProps) {
         <div className="relative aspect-square bg-black flex items-center justify-center">
           {error ? (
             <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 p-6 text-center">
-              <AlertCircle className="size-8 text-destructive" />
+              <AlertCircleIcon className="size-8 text-destructive" />
               <p className="text-sm text-white/80">{errorMessage(error)}</p>
             </div>
           ) : scanned ? (
             <div className="absolute inset-0 flex flex-col items-center justify-center gap-3">
               <div className="size-16 rounded-full bg-green-500/20 flex items-center justify-center">
-                <QrCode className="size-8 text-green-400" />
+                <QrCodeIcon className="size-8 text-green-400" />
               </div>
               <p className="text-sm text-white/80">Address detected!</p>
             </div>
@@ -323,7 +328,7 @@ export function QrScanner({ onScan, disabled }: QrScannerProps) {
           "disabled:opacity-50 disabled:cursor-not-allowed",
         )}
       >
-        <Camera className="size-4" />
+        <CameraIcon className="size-4" />
         <span>Scan QR</span>
       </button>
 
