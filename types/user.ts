@@ -3,6 +3,7 @@ export type User = {
   email: string;
   firstName: string | null;
   lastName: string | null;
+  phone?: string | null;
 };
 
 export function displayName(user: User): string {
@@ -12,7 +13,11 @@ export function displayName(user: User): string {
   return user.email.split("@")[0];
 }
 
-export type SessionStatus = "loading" | "authenticated" | "unauthenticated";
+export type SessionStatus =
+  | "loading"
+  | "authenticated"
+  | "unauthenticated"
+  | "error";
 
 export function isAdmin(user: User): boolean {
   return user.email.endsWith("@nexacore.org");

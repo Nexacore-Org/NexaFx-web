@@ -1,9 +1,5 @@
 import { NextResponse } from "next/server";
-
-const BACKEND_URL =
-  process.env.BACKEND_URL ??
-  process.env.NEXT_PUBLIC_BACKEND_URL ??
-  "http://localhost:8000";
+import { getAuthApiUrl } from "@/lib/server-env";
 
 export async function POST(request: Request) {
   let email: unknown;
@@ -25,12 +21,23 @@ export async function POST(request: Request) {
     );
   }
 
+  const authApiUrl = getAuthApiUrl();
+  if (!authApiUrl) {
+    return NextResponse.json(
+      { message: "Authentication service is not configured." },
+      { status: 503 },
+    );
+  }
+
   try {
-    const backendResponse = await fetch(`${BACKEND_URL}/api/auth/forgot-password`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ email }),
-    });
+    const backendResponse = await fetch(
+      `${authApiUrl}/api/auth/forgot-password`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email }),
+      },
+    );
 
     if (!backendResponse.ok) {
       return NextResponse.json(

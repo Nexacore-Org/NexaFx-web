@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { getSessionCookie } from "@/app/api/auth/lib/session";
+import { getAuthApiUrl } from "@/lib/server-env";
 
 type ProfileUser = {
   id: string;
@@ -9,9 +10,10 @@ type ProfileUser = {
 };
 
 const E2E_SESSION_PREFIX = "e2e-session-";
+const PROFILE_TIMEOUT_MS = 10_000;
 
 function isMockMode(): boolean {
-  return process.env.E2E_MOCK === "1" || !process.env.AUTH_API_URL;
+  return process.env.E2E_MOCK === "1";
 }
 
 function mockUserFromSession(session: string): ProfileUser {
@@ -31,7 +33,8 @@ function mockUserFromSession(session: string): ProfileUser {
  * Returns the signed-in user's profile.
  *
  * The provider calls this on mount so a reload restores the session from the
- * httpOnly cookie. Without a session the caller is treated as signed out.
+ * httpOnly cookie. A missing/invalid session returns 401; an upstream/network
+ * failure returns 502/503 so the client can distinguish it from signed out.
  */
 export async function GET() {
   const session = await getSessionCookie();
@@ -43,19 +46,45 @@ export async function GET() {
     return NextResponse.json({ user: mockUserFromSession(session) });
   }
 
+  const authApiUrl = getAuthApiUrl();
+  if (!authApiUrl) {
+    return NextResponse.json(
+      { error: "Authentication service is not configured" },
+      { status: 503 },
+    );
+  }
+
   try {
-    const res = await fetch(`${process.env.AUTH_API_URL}/auth/profile`, {
+    const res = await fetch(`${authApiUrl}/auth/profile`, {
       headers: { Authorization: `Bearer ${session}` },
       cache: "no-store",
+      signal: AbortSignal.timeout(PROFILE_TIMEOUT_MS),
     });
 
-    if (!res.ok) {
+    if (res.status === 401) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    const data = await res.json();
-    return NextResponse.json({ user: data?.user ?? data ?? null });
+    if (!res.ok) {
+      return NextResponse.json(
+        { error: "Profile service unavailable" },
+        { status: 502 },
+      );
+    }
+
+    const data = await res.json().catch(() => null);
+    if (!data || typeof data !== "object") {
+      return NextResponse.json(
+        { error: "Profile service returned an invalid response" },
+        { status: 502 },
+      );
+    }
+
+    return NextResponse.json({ user: data?.user ?? data });
   } catch {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    return NextResponse.json(
+      { error: "Profile service unavailable" },
+      { status: 503 },
+    );
   }
 }

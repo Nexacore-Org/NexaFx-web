@@ -4,23 +4,25 @@ import {
   setSessionCookie,
   deleteSessionCookie,
 } from "@/app/api/auth/lib/session";
+import { getAuthApiUrl } from "@/lib/server-env";
 
-const AUTH_API_URL = process.env.AUTH_API_URL;
 const REFRESH_TIMEOUT_MS = 10_000;
 
 export async function POST(request: Request) {
-  if (!AUTH_API_URL) {
+  void request;
+  const authApiUrl = getAuthApiUrl();
+  if (!authApiUrl) {
     return NextResponse.json(
       { error: "Auth backend not configured" },
       { status: 500 },
     );
   }
 
-  const sessionToken = cookies().get("session")?.value;
+  const sessionToken = (await cookies()).get("session")?.value;
 
   let res: Response;
   try {
-    res = await fetch(`${AUTH_API_URL}/auth/refresh`, {
+    res = await fetch(`${authApiUrl}/auth/refresh`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",

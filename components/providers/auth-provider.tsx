@@ -8,6 +8,7 @@ import {
   useMemo,
   useState,
 } from "react";
+import { useRouter } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
 import {
   User,
@@ -16,19 +17,52 @@ import {
   displayName,
 } from "@/types/user";
 import { configureApiClient } from "@/lib/api-client-refresh";
+import { broadcastLogout, subscribeToLogout } from "@/lib/auth-sync";
 import { SessionExpiredDialog } from "@/components/auth/session-expired-dialog";
 
 type AuthContextValue = {
   user: User | null;
   status: SessionStatus;
   sessionExpired: boolean;
-  logout: () => void;
+  logout: () => Promise<void>;
   dismissSessionExpired: () => void;
   refresh: () => Promise<void>;
+  retry: () => Promise<void>;
   setUser: (user: User | null) => void;
   isAdmin: (user: User) => boolean;
   displayName: (user: User) => string;
 };
+
+type SessionResult =
+  | { kind: "authenticated"; user: User }
+  | { kind: "unauthenticated" }
+  | { kind: "error" };
+
+async function requestSession(): Promise<SessionResult> {
+  try {
+    const res = await fetch("/api/auth/profile", {
+      credentials: "include",
+    });
+
+    if (res.status === 401) {
+      return { kind: "unauthenticated" };
+    }
+
+    if (!res.ok) {
+      return { kind: "error" };
+    }
+
+    const data = await res.json().catch(() => null);
+    const user = data?.user;
+    if (!user || typeof user !== "object") {
+      return { kind: "error" };
+    }
+
+    return { kind: "authenticated", user: user as User };
+  } catch {
+    return { kind: "error" };
+  }
+}
 
 const AuthContext = createContext<AuthContextValue | undefined>(undefined);
 
@@ -41,23 +75,33 @@ export function useAuth(): AuthContextValue {
 }
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
+  const router = useRouter();
   const queryClient = useQueryClient();
   const [user, setUser] = useState<User | null>(null);
   const [status, setStatus] = useState<SessionStatus>("loading");
   const [sessionExpired, setSessionExpired] = useState(false);
 
-  const logout = useCallback(() => {
+  const clearLocalSession = useCallback(() => {
     setUser(null);
     setStatus("unauthenticated");
     setSessionExpired(false);
     queryClient.clear();
-    void fetch("/api/auth/logout", {
-      method: "POST",
-      credentials: "include",
-    }).catch(() => {
-      // Best-effort: local state is already cleared.
-    });
   }, [queryClient]);
+
+  const logout = useCallback(async () => {
+    try {
+      await fetch("/api/auth/logout", {
+        method: "POST",
+        credentials: "include",
+      });
+    } catch {
+      // Best-effort: clear local state even when the revoke request fails.
+    }
+
+    clearLocalSession();
+    broadcastLogout();
+    router.replace("/login");
+  }, [clearLocalSession, router]);
 
   const dismissSessionExpired = useCallback(() => {
     setSessionExpired(false);
@@ -73,26 +117,29 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   }, []);
 
-  // Re-fetch the current session so in-memory user state (topbar name/avatar)
-  // reflects server-side changes such as a profile update.
-  const refresh = useCallback(async () => {
-    try {
-      const res = await fetch("/api/auth/profile", {
-        credentials: "include",
-      });
-      if (res.ok) {
-        const data = await res.json();
-        setUser(data?.user ?? null);
-        setStatus(data?.user ? "authenticated" : "unauthenticated");
-      } else {
-        setUser(null);
-        setStatus("unauthenticated");
-      }
-    } catch {
+  const applySessionResult = useCallback((result: SessionResult) => {
+    if (result.kind === "authenticated") {
+      setUser(result.user);
+      setStatus("authenticated");
+      setSessionExpired(false);
+    } else if (result.kind === "unauthenticated") {
       setUser(null);
       setStatus("unauthenticated");
+    } else {
+      setStatus("error");
     }
   }, []);
+
+  // Re-fetch the current session so in-memory user state (topbar name/avatar)
+  // reflects server-side changes such as a profile update, or retry after a
+  // network failure.
+  const refresh = useCallback(async () => {
+    setStatus("loading");
+    const result = await requestSession();
+    applySessionResult(result);
+  }, [applySessionResult]);
+
+  const retry = refresh;
 
   // Route API client 401s through the single-flight refresh. When refresh is
   // no longer possible, surface the re-authentication dialog instead of an
@@ -110,35 +157,21 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     let cancelled = false;
-
-    async function fetchSession() {
-      try {
-        const res = await fetch("/api/auth/profile", {
-          credentials: "include",
-        });
-        if (cancelled) return;
-        if (res.ok) {
-          const data = await res.json();
-          setUser(data?.user ?? null);
-          setStatus(data?.user ? "authenticated" : "unauthenticated");
-        } else {
-          setUser(null);
-          setStatus("unauthenticated");
-        }
-      } catch {
-        if (!cancelled) {
-          setUser(null);
-          setStatus("unauthenticated");
-        }
-      }
-    }
-
-    fetchSession();
-
+    void requestSession().then((result) => {
+      if (!cancelled) applySessionResult(result);
+    });
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [applySessionResult]);
+
+  // Sign out this tab when another tab logs out.
+  useEffect(() => {
+    return subscribeToLogout(() => {
+      clearLocalSession();
+      router.replace("/login");
+    });
+  }, [clearLocalSession, router]);
 
   const value = useMemo<AuthContextValue>(
     () => ({
@@ -148,15 +181,39 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       logout,
       dismissSessionExpired,
       refresh,
+      retry,
       setUser,
       isAdmin: checkIsAdmin,
       displayName,
     }),
-    [user, status, sessionExpired, logout, dismissSessionExpired, refresh],
+    [
+      user,
+      status,
+      sessionExpired,
+      logout,
+      dismissSessionExpired,
+      refresh,
+      retry,
+    ],
   );
 
   return (
     <AuthContext.Provider value={value}>
+      {status === "error" && (
+        <div
+          role="alert"
+          className="fixed inset-x-0 top-0 z-50 flex items-center justify-center gap-3 border-b border-amber-300 bg-amber-50 px-4 py-2 text-sm text-amber-900 shadow-sm dark:border-amber-800 dark:bg-amber-950 dark:text-amber-100"
+        >
+          <span>You appear to be offline. We couldn&apos;t verify your session.</span>
+          <button
+            type="button"
+            onClick={() => void retry()}
+            className="font-semibold underline underline-offset-2"
+          >
+            Retry
+          </button>
+        </div>
+      )}
       {children}
       <SessionExpiredDialog
         open={sessionExpired}
