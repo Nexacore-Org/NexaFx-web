@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { isMockMode } from "@/app/api/auth/lib/mock-mode";
 import { getSessionCookie } from "@/app/api/auth/lib/session";
 
 type ProfileUser = {
@@ -9,10 +10,6 @@ type ProfileUser = {
 };
 
 const E2E_SESSION_PREFIX = "e2e-session-";
-
-function isMockMode(): boolean {
-  return process.env.E2E_MOCK === "1" || !process.env.AUTH_API_URL;
-}
 
 function mockUserFromSession(session: string): ProfileUser {
   const email = session.startsWith(E2E_SESSION_PREFIX)
@@ -41,6 +38,13 @@ export async function GET() {
 
   if (isMockMode()) {
     return NextResponse.json({ user: mockUserFromSession(session) });
+  }
+
+  if (!process.env.AUTH_API_URL) {
+    return NextResponse.json(
+      { error: "Authentication service is not configured" },
+      { status: 503 },
+    );
   }
 
   try {

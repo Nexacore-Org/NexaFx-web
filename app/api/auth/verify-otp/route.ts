@@ -1,13 +1,12 @@
 import { NextResponse } from "next/server";
+import { isMockMode } from "@/app/api/auth/lib/mock-mode";
 import { setSessionCookie } from "@/app/api/auth/lib/session";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 /** OTP verify stub — accepts code 123456, only reachable in E2E/test mode. */
 export async function POST(request: Request) {
-  const useMock =
-    process.env.E2E_MOCK === "1" || process.env.NODE_ENV === "test";
-  if (!useMock) {
+  if (!isMockMode()) {
     return NextResponse.json({ error: "Not found" }, { status: 404 });
   }
 
@@ -17,11 +16,6 @@ export async function POST(request: Request) {
   } catch {
     return NextResponse.json({ error: "Invalid body" }, { status: 400 });
   }
-  const email = body.email?.trim() ?? "";
-  if (!email) {
-    return NextResponse.json({ error: "Missing email" }, { status: 400 });
-  }
-
   const email = body.email?.trim() ?? "";
   if (!email || !EMAIL_RE.test(email)) {
     return NextResponse.json({ error: "Invalid email" }, { status: 400 });
