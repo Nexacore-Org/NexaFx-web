@@ -73,6 +73,19 @@ export default function VerifyPage() {
         body: JSON.stringify({ email }),
         credentials: "include",
       });
+
+      if (res.status === 429) {
+        const retryAfter = res.headers.get("Retry-After");
+        const seconds = Number.parseInt(retryAfter ?? "", 10);
+        const waitSeconds =
+          Number.isFinite(seconds) && seconds > 0 ? seconds : 30;
+        setStatus("error");
+        setMessage(
+          `Too many requests. Please wait ${waitSeconds}s before requesting another code.`,
+        );
+        return;
+      }
+
       if (!res.ok) return;
       reset();
     } catch {

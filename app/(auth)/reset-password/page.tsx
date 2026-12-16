@@ -13,6 +13,7 @@ function ResetPasswordForm() {
   const [confirmPassword, setConfirmPassword] = useState("");
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
+  const [linkExpired, setLinkExpired] = useState(false);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -35,17 +36,26 @@ function ResetPasswordForm() {
       const res = await fetch("/api/auth/reset-password", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ code, newPassword }),
+        body: JSON.stringify({ token: code, password: newPassword }),
         credentials: "include",
       });
 
-      if (res.status === 401) {
-        setError("Invalid or expired code");
+      const data = await res.json().catch(() => null);
+
+      if (
+        (res.status === 400 && data?.code === "INVALID_TOKEN") ||
+        res.status === 401
+      ) {
+        setLinkExpired(true);
         return;
       }
 
       if (!res.ok) {
-        setError("Failed to reset password");
+        setError(
+          typeof data?.message === "string"
+            ? data.message
+            : "Failed to reset password",
+        );
         return;
       }
 
@@ -57,9 +67,9 @@ function ResetPasswordForm() {
     }
   };
 
-  if (!code) {
+  if (!code || linkExpired) {
     return (
-      <div className="max-w-md p-6">
+      <div className="max-w-md p-6" data-testid="invalid-or-expired">
         <h2>Reset Password</h2>
         <p className="mt-4 text-sm text-gray-700">
           This password reset link is invalid or has expired.
