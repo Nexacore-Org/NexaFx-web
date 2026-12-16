@@ -40,7 +40,7 @@ function request(body: unknown) {
   });
 }
 
-describe("POST /api/auth/login — mock mode", () => {
+describe("POST /api/auth/login: mock mode", () => {
   it("accepts any well-formed credentials under E2E_MOCK=1", async () => {
     setEnv({ E2E_MOCK: "1" });
     const { POST } = await import("./route");
@@ -73,7 +73,7 @@ describe("POST /api/auth/login — mock mode", () => {
   });
 });
 
-describe("POST /api/auth/login — production mode", () => {
+describe("POST /api/auth/login: production mode", () => {
   it("returns 503 when AUTH_API_URL is missing and mock is not enabled", async () => {
     setEnv({});
     const { POST } = await import("./route");
@@ -108,5 +108,65 @@ describe("POST /api/auth/login — production mode", () => {
       expect.objectContaining({ method: "POST" }),
     );
     vi.unstubAllGlobals();
+  });
+});
+
+describe("POST /api/auth/login: upstream responses", () => {
+  async function login(upstream: () => Promise<Response>) {
+    setEnv({ AUTH_API_URL: "https://auth.example.com" });
+    vi.stubGlobal("fetch", vi.fn(upstream));
+    const { POST } = await import("./route");
+    const res = await POST(
+      request({ email: "user@example.com", password: "x" }),
+    );
+    vi.unstubAllGlobals();
+    return res;
+  }
+
+  it("sets an httpOnly session cookie on success", async () => {
+    const res = await login(async () =>
+      Response.json({ sessionToken: "tok_123", expiresIn: 3600 }),
+    );
+
+    expect(res.status).toBe(200);
+    expect(cookieStore.get("session")).toMatchObject({
+      value: "tok_123",
+      options: { httpOnly: true, sameSite: "lax", maxAge: 3600 },
+    });
+  });
+
+  it.each([
+    ["rejected credentials", 401, 401, "invalid_credentials"],
+    ["an upstream 500", 500, 502, "service_unavailable"],
+    ["another client error", 429, 429, "login_failed"],
+  ])("maps %s without a cookie", async (_name, from, to, error) => {
+    const res = await login(async () => new Response("no", { status: from }));
+
+    expect(res.status).toBe(to);
+    await expect(res.json()).resolves.toMatchObject({ error });
+    expect(cookieStore.size).toBe(0);
+  });
+
+  it("maps a network failure to 503", async () => {
+    const res = await login(async () => {
+      throw new Error("network down");
+    });
+
+    expect(res.status).toBe(503);
+    expect(cookieStore.size).toBe(0);
+  });
+
+  it("maps a malformed success body to 502", async () => {
+    const res = await login(async () => Response.json({ unexpected: true }));
+
+    expect(res.status).toBe(502);
+    expect(cookieStore.size).toBe(0);
+  });
+
+  it("rejects a non-object request body", async () => {
+    setEnv({ E2E_MOCK: "1" });
+    const { POST } = await import("./route");
+
+    expect((await POST(request(null))).status).toBe(400);
   });
 });
