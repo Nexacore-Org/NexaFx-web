@@ -21,6 +21,7 @@ export default function VerifyPage() {
     "idle" | "verifying" | "success" | "error"
   >("idle");
   const [message, setMessage] = useState("");
+  const [code, setCode] = useState("");
 
   const handleSubmit = async (code: string) => {
     if (status === "verifying" || isLocked) return;
@@ -74,6 +75,7 @@ export default function VerifyPage() {
         credentials: "include",
       });
       if (!res.ok) return;
+      setCode("");
       reset();
     } catch {
       // ignore
@@ -89,7 +91,7 @@ export default function VerifyPage() {
           <strong>{Math.round((timeRemaining ?? 0) / 1000)}</strong>s before
           trying again.
         </p>
-        <OTPInput maxDigits={6} onSubmit={() => {}} disabled />
+        <OTPInput value="" onChange={() => {}} disabled />
       </div>
     );
   }
@@ -98,9 +100,10 @@ export default function VerifyPage() {
     <div>
       <h1>Verify Your Code</h1>
       <OTPInput
-        maxDigits={6}
-        onSubmit={handleSubmit}
-        resendCount={3}
+        value={code}
+        onChange={setCode}
+        length={6}
+        onComplete={handleSubmit}
         onResend={handleResend}
         disabled={status === "verifying"}
       />

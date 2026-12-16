@@ -9,7 +9,7 @@ import { formatAmount } from "@/lib/convert-amount";
 export interface ConvertSuccessProps {
   values: ConvertValues;
   quote: ConvertQuote;
-  transaction: Transaction;
+  transaction: Pick<Transaction, "id" | "referenceId">;
   onReset: () => void;
 }
 
