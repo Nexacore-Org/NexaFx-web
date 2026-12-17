@@ -21,6 +21,7 @@ export default function VerifyPage() {
     "idle" | "verifying" | "success" | "error"
   >("idle");
   const [message, setMessage] = useState("");
+  const [code, setCode] = useState("");
 
   const handleSubmit = async (code: string) => {
     if (status === "verifying" || isLocked) return;
@@ -73,7 +74,21 @@ export default function VerifyPage() {
         body: JSON.stringify({ email }),
         credentials: "include",
       });
+
+      if (res.status === 429) {
+        const retryAfter = res.headers.get("Retry-After");
+        const seconds = Number.parseInt(retryAfter ?? "", 10);
+        const waitSeconds =
+          Number.isFinite(seconds) && seconds > 0 ? seconds : 30;
+        setStatus("error");
+        setMessage(
+          `Too many requests. Please wait ${waitSeconds}s before requesting another code.`,
+        );
+        return;
+      }
+
       if (!res.ok) return;
+      setCode("");
       reset();
     } catch {
       // ignore
@@ -89,7 +104,7 @@ export default function VerifyPage() {
           <strong>{Math.round((timeRemaining ?? 0) / 1000)}</strong>s before
           trying again.
         </p>
-        <OTPInput maxDigits={6} onSubmit={() => {}} disabled />
+        <OTPInput value="" onChange={() => {}} disabled />
       </div>
     );
   }
@@ -98,9 +113,10 @@ export default function VerifyPage() {
     <div>
       <h1>Verify Your Code</h1>
       <OTPInput
-        maxDigits={6}
-        onSubmit={handleSubmit}
-        resendCount={3}
+        value={code}
+        onChange={setCode}
+        length={6}
+        onComplete={handleSubmit}
         onResend={handleResend}
         disabled={status === "verifying"}
       />

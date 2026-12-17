@@ -19,34 +19,59 @@
   // unused exports or dependency hygiene.
   "include": ["files", "unresolved"],
 
-  // Modules that already fail `tsc` on v2. Each is allow-listed until the
-  // corresponding implementation lands; removing an entry surfaces the
-  // breakage in CI again.
+  // Modules that are still unresolved on v2. Each entry is either a merge
+  // repair covered by another wave issue or a one-line path fix that cannot
+  // land until that module exists. Remove an entry once its issue lands.
   "ignoreUnresolved": [
+    // #1314: lucide-react is not a dependency; replaced by inline SVG icons.
+    "lucide-react",
+    // #1315: withdraw page still imports the old component/store paths.
+    "@/components/withdraw/WithdrawalForm",
+    "@/components/withdraw/WithdrawalReview",
+    "@/components/withdraw/WithdrawalSuccess",
+    "@/lib/stores/withdrawal-store",
+    "zustand",
+    // #1316: WithdrawalForm imports modules that were never ported to v2.
+    "@/components/shared/fee-estimator-modal",
+    "@/hooks/use-withdrawal-limits",
+    "@/lib/api/currencies",
+    "@/lib/api/wallet",
+    "@/lib/validations/transactions",
+    "@/components/ui/Input",
+    "@/lib/utils/balance",
+    "@/lib/constants/limits",
+    // #1317: WithdrawalReview imports the old confirmation/currency/fee paths.
+    "@/components/dashboard/withdraw/withdrawal-confirmation-modal",
+    "@/components/ui/currency-icon",
+    "@/lib/utils/withdrawal-fee",
+    // #1318: WithdrawalSuccess still imports the removed store, haptics and toast store.
+    "@/hooks/useWithdrawalStore",
     "@/hooks/use-toast-store",
     "@/lib/utils/haptics",
-    "@/lib/utils/stellar-validation",
+    // #1319: topbar was replaced with a version importing the missing Button/lucide.
+    "@/components/ui/button",
+    // #1320: limits.ts still imports the removed axios-style ./client.
+    "./client",
+    // #1327: the Supabase resend route is replaced with an auth-backend proxy.
+    "@/lib/supabase/server",
+    // #1305/#1306: lib/api-client merge repair still references missing ./auth.
+    "./auth",
   ],
 
   // Current unused modules. They are allow-listed instead of deleted because
-  // they are either superseded by follow-up work or waiting on a consumer.
-  // Remove an entry once the file is wired up or deleted.
+  // they are waiting on a consumer or a follow-up issue. Remove an entry once
+  // the file is wired up or deleted.
   "ignoreFiles": [
-    // Superseded by components/providers/auth-provider.tsx (#1142).
-    "hooks/use-session.ts",
-    // Reset-password form is not routed yet; keep for the auth flow follow-up.
-    "app/(auth)/reset-password/reset-password-form.tsx",
     // Exchange-rate and notification API helpers pending their consumers.
     "app/api/exchange-rates/bundle.ts",
     "app/api/notifications/story.ts",
-    // Withdrawal/deposit UI pending backend and route wiring.
+    // Withdrawal/deposit UI pending the #1315–#1318 restore.
     "components/dashboard/withdrawal/**",
     "components/withdraw/qr-scanner.tsx",
     "components/withdraw/limit-indicator.tsx",
     "components/deposit/moonpay-button.tsx",
-    // Beneficiary and convert flow components not yet wired into their pages.
+    // Beneficiary selector is wired into the restored withdrawal form in #1316.
     "components/beneficiaries/BeneficiarySelector.tsx",
-    "components/convert/convert-flow.tsx",
     // Shared helpers pending consumers.
     "components/ui/spinner.tsx",
     "lib/api-errors.ts",

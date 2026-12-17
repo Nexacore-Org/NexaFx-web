@@ -1,5 +1,6 @@
-import { render, screen, fireEvent } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { useState } from "react";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { OtpInput } from "./otp-input";
 
 function Harness({
@@ -24,6 +25,10 @@ function digit(index: number) {
   return screen.getByLabelText(`Digit ${index + 1}`) as HTMLInputElement;
 }
 
+afterEach(() => {
+  vi.useRealTimers();
+});
+
 describe("OtpInput", () => {
   it("types digits across the boxes", () => {
     render(<Harness />);
@@ -41,8 +46,9 @@ describe("OtpInput", () => {
   });
 
   it("fills all boxes on one-time-code autofill", () => {
-    const onComplete = jest.fn();
+    const onComplete = vi.fn();
     render(<Harness onComplete={onComplete} />);
+    expect(digit(0)).toHaveAttribute("autocomplete", "one-time-code");
     fireEvent.change(digit(0), { target: { value: "654321" } });
     expect(digit(0).value).toBe("6");
     expect(digit(5).value).toBe("1");
@@ -56,13 +62,26 @@ describe("OtpInput", () => {
     expect(digit(2).value).toBe("");
   });
 
+  it("clears the previous box when backspacing an empty cell", () => {
+    render(<Harness />);
+    fireEvent.change(digit(0), { target: { value: "123456" } });
+    fireEvent.keyDown(digit(2), { key: "Backspace" });
+    fireEvent.keyDown(digit(2), { key: "Backspace" });
+    expect(digit(1).value).toBe("");
+  });
+
   it("uses the configured cooldown duration", () => {
-    jest.useFakeTimers();
+    vi.useFakeTimers();
     render(<Harness cooldownSeconds={30} />);
     fireEvent.click(screen.getByRole("button", { name: /resend code/i }));
-    expect(screen.getByRole("button", { name: /resend in 30s/i })).toBeDisabled();
-    jest.advanceTimersByTime(1000);
-    expect(screen.getByRole("button", { name: /resend in 29s/i })).toBeDisabled();
-    jest.useRealTimers();
+    expect(
+      screen.getByRole("button", { name: /resend in 30s/i }),
+    ).toBeDisabled();
+    act(() => {
+      vi.advanceTimersByTime(1000);
+    });
+    expect(
+      screen.getByRole("button", { name: /resend in 29s/i }),
+    ).toBeDisabled();
   });
 });

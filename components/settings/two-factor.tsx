@@ -42,6 +42,7 @@ export default function TwoFactorSettings() {
   const [backupCodes, setBackupCodes] = useState<string[] | null>(null);
   const [codesSaved, setCodesSaved] = useState(false);
   const [setupStep, setSetupStep] = useState(0);
+  const [setupCode, setSetupCode] = useState("");
   const [setupError, setSetupError] = useState<string | null>(null);
   const [disableOpen, setDisableOpen] = useState(false);
   const [disableCode, setDisableCode] = useState("");
@@ -113,6 +114,7 @@ export default function TwoFactorSettings() {
     setBackupCodes(null);
     setCodesSaved(false);
     setSetupStep(0);
+    setSetupCode("");
     setSetupError(null);
     confirmSetup.reset();
   };
@@ -207,8 +209,10 @@ export default function TwoFactorSettings() {
                 )}
                 <div className="mt-3">
                   <OTPInput
-                    maxDigits={6}
-                    onSubmit={(code) => {
+                    value={setupCode}
+                    onChange={setSetupCode}
+                    length={6}
+                    onComplete={(code) => {
                       setSetupError(null);
                       confirmSetup.mutate(code);
                     }}

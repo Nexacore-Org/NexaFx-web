@@ -62,10 +62,18 @@ describe("GET /api/auth/profile", () => {
 
   it("returns 503 instead of a mock user when AUTH_API_URL is unset", async () => {
     getSessionCookie.mockResolvedValue("e2e-session-ada@example.com");
+  it("returns 503 in production when AUTH_API_URL is missing", async () => {
+    getSessionCookie.mockResolvedValue("session-token");
+    vi.stubEnv("E2E_MOCK", "0");
+    vi.stubEnv("NODE_ENV", "production");
+    vi.stubEnv("AUTH_API_URL", "");
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
 
     const res = await GET();
 
     expect(res.status).toBe(503);
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 
   it("forwards the session cookie to the upstream profile endpoint", async () => {

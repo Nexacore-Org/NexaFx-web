@@ -2,11 +2,11 @@ import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 
 import WithdrawalReview from '@/components/dashboard/withdrawal/WithdrawalReview';
-import { currencies, formatMoney } from '@/lib/currencies';
+import { formatMoney, getCurrency } from '@/lib/currencies';
 
 describe('WithdrawalReview', () => {
   it('shows the correct currency name and icon for a non-USDC currency', () => {
-    const ngn = currencies.find((c) => c.code === 'NGN');
+    const ngn = getCurrency('NGN');
     if (!ngn) {
       throw new Error('NGN currency missing from registry');
     }
