@@ -50,5 +50,16 @@
     "unknownDevice": "Na'ura da ba a sani ba",
     "unknownTime": "Lokaci da ba a sani ba",
     "unknownDate": "Kwanan wata da ba a sani ba"
+  },
+  "beneficiarySelector": {
+    "chooseRecipient": "Choose saved recipient",
+    "listLabel": "Saved recipients",
+    "searchPlaceholder": "Search recipients…",
+    "clearSearch": "Clear search",
+    "loading": "Loading…",
+    "loadError": "Unable to load saved recipients",
+    "empty": "No saved recipients yet",
+    "noMatches": "No matches",
+    "memo": "Memo: {memo}"
   }
 }
