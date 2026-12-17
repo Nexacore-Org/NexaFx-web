@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { useTranslations } from "next-intl";
 import {
   SearchIcon,
   ChevronDownIcon,
@@ -36,6 +37,7 @@ export function BeneficiarySelector({
   currency,
   disabled = false,
 }: BeneficiarySelectorProps) {
+  const t = useTranslations("beneficiarySelector");
   const [isOpen, setIsOpen] = useState(false);
   const [query, setQuery] = useState("");
 
@@ -84,7 +86,7 @@ export function BeneficiarySelector({
       >
         <div className="flex items-center gap-2">
           <UsersIcon className="size-4" />
-          <span>Choose saved recipient</span>
+          <span>{t("chooseRecipient")}</span>
         </div>
         <ChevronDownIcon
           className={cn(
@@ -97,7 +99,7 @@ export function BeneficiarySelector({
       {isOpen && (
         <div
           role="listbox"
-          aria-label="Saved recipients"
+          aria-label={t("listLabel")}
           className={cn(
             "absolute z-50 left-0 right-0 mt-1",
             "bg-popover border border-border rounded-xl shadow-lg",
@@ -112,7 +114,7 @@ export function BeneficiarySelector({
                 type="text"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                placeholder="Search recipients…"
+                placeholder={t("searchPlaceholder")}
                 autoFocus
                 className={cn(
                   "w-full pl-8 pr-8 py-1.5 text-sm",
@@ -125,7 +127,7 @@ export function BeneficiarySelector({
                   type="button"
                   onClick={() => setQuery("")}
                   className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
-                  aria-label="Clear search"
+                  aria-label={t("clearSearch")}
                 >
                   <XIcon className="size-3.5" />
                 </button>
@@ -136,17 +138,17 @@ export function BeneficiarySelector({
           {/* Content */}
           {isLoading ? (
             <div className="p-4 text-center text-sm text-muted-foreground">
-              Loading…
+              {t("loading")}
             </div>
           ) : isError ? (
             <div className="p-4 text-center text-sm text-destructive">
-              Unable to load saved recipients
+              {t("loadError")}
             </div>
           ) : filtered.length === 0 ? (
             <div className="p-4 text-center text-sm text-muted-foreground">
               {beneficiaries.length === 0
-                ? "No saved recipients yet"
-                : "No matches"}
+                ? t("empty")
+                : t("noMatches")}
             </div>
           ) : (
             filtered.map((b) => (
@@ -172,7 +174,7 @@ export function BeneficiarySelector({
                     </p>
                     {b.memo && (
                       <p className="text-xs text-muted-foreground mt-0.5">
-                        Memo: {b.memo}
+                        {t("memo", { memo: b.memo })}
                       </p>
                     )}
                   </div>

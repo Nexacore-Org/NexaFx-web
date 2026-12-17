@@ -50,5 +50,16 @@
     "unknownDevice": "Ẹ̀rọ àìmọ̀",
     "unknownTime": "Àkókò àìmọ̀",
     "unknownDate": "Ọjọ́ àìmọ̀"
+  },
+  "beneficiarySelector": {
+    "chooseRecipient": "Choose saved recipient",
+    "listLabel": "Saved recipients",
+    "searchPlaceholder": "Search recipients…",
+    "clearSearch": "Clear search",
+    "loading": "Loading…",
+    "loadError": "Unable to load saved recipients",
+    "empty": "No saved recipients yet",
+    "noMatches": "No matches",
+    "memo": "Memo: {memo}"
   }
 }
