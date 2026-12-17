@@ -4,9 +4,13 @@ import {
   setSessionCookie,
   deleteSessionCookie,
 } from "@/app/api/auth/lib/session";
+import { getAuthApiUrl } from "@/lib/server-env";
 
 const REFRESH_TIMEOUT_MS = 10_000;
 
+export async function POST(request: Request) {
+  void request;
+  const authApiUrl = getAuthApiUrl();
 export async function POST() {
   const authApiUrl = process.env.AUTH_API_URL?.trim().replace(/\/+$/, "");
   if (!authApiUrl) {
@@ -19,6 +23,7 @@ export async function POST() {
     );
   }
 
+  const sessionToken = (await cookies()).get("session")?.value;
   const store = await cookies();
   const sessionToken = store.get("session")?.value;
 

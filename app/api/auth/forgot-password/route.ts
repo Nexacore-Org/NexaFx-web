@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { getAuthApiUrl } from "@/lib/server-env";
 import { z } from "zod";
 
 const UPSTREAM_TIMEOUT_MS = 10_000;
@@ -28,6 +29,10 @@ export async function POST(request: Request) {
     );
   }
 
+  const authApiUrl = getAuthApiUrl();
+  if (!authApiUrl) {
+    return NextResponse.json(
+      { message: "Authentication service is not configured." },
   const authApiUrl = process.env.AUTH_API_URL?.trim().replace(/\/+$/, "");
   if (!authApiUrl) {
     return NextResponse.json(
@@ -37,6 +42,14 @@ export async function POST(request: Request) {
   }
 
   try {
+    const backendResponse = await fetch(
+      `${authApiUrl}/api/auth/forgot-password`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email }),
+      },
+    );
     const upstream = await fetch(`${authApiUrl}/auth/forgot-password`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
