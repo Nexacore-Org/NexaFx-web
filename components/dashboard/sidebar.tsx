@@ -1,25 +1,8 @@
 "use client";
 
-import {
-  Home,
-  Mail,
-  CircleUserRound,
-  ArrowUpDown,
-  TrendingUp,
-  FileText,
-  Code2,
-} from "lucide-react";
 import { useSidebarStore } from "@/hooks/use-sidebar-store";
-import { SidebarShell, NavItem } from "@/components/shared/sidebar-shell";
-
-const menuItems: NavItem[] = [
-  { icon: Home, label: "Dashboard", href: "/dashboard" },
-  { icon: Mail, label: "Transactions", href: "/transactions" },
-  { icon: FileText, label: "Invoices", href: "/invoices" },
-  { icon: TrendingUp, label: "Insights", href: "/insights" },
-  { icon: Code2, label: "Developer API", href: "/developer" },
-  { icon: CircleUserRound, label: "Settings", href: "/settings" },
-];
+import { SidebarShell } from "@/components/shared/sidebar-shell";
+import { dashboardNavItems } from "@/lib/navigation";
 
 interface SidebarProps {
   isCollapsed?: boolean;
@@ -31,7 +14,7 @@ export function Sidebar({ isCollapsed = false, onToggleCollapse }: SidebarProps)
 
   return (
     <SidebarShell
-      navItems={menuItems}
+      navItems={dashboardNavItems}
       isCollapsed={isCollapsed}
       onToggleCollapse={onToggleCollapse ?? (() => {})}
       onNavClick={close}
