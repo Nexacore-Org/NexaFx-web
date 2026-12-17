@@ -15,7 +15,8 @@ import {
   isAdmin as checkIsAdmin,
   displayName,
 } from "@/types/user";
-import { configureApiClient } from "@/lib/api-client-refresh";
+import { setUnauthorizedHandler } from "@/lib/api-client";
+import { shouldSkipRefresh } from "@/lib/api-client-refresh";
 import { SessionExpiredDialog } from "@/components/auth/session-expired-dialog";
 
 type AuthContextValue = {
@@ -98,14 +99,28 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   // no longer possible, surface the re-authentication dialog instead of an
   // unhandled error.
   useEffect(() => {
-    configureApiClient({
-      refreshToken,
-      onAuthFailure: () => {
-        setUser(null);
-        setStatus("unauthenticated");
-        setSessionExpired(true);
-      },
+    // Concurrent 401s share one refresh request.
+    let inFlight: Promise<boolean> | null = null;
+
+    setUnauthorizedHandler((path) => {
+      if (shouldSkipRefresh(path)) return Promise.resolve(false);
+      inFlight ??= refreshToken()
+        .then(
+          () => true,
+          () => {
+            setUser(null);
+            setStatus("unauthenticated");
+            setSessionExpired(true);
+            return false;
+          },
+        )
+        .finally(() => {
+          inFlight = null;
+        });
+      return inFlight;
     });
+
+    return () => setUnauthorizedHandler(null);
   }, [refreshToken]);
 
   useEffect(() => {

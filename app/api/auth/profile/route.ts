@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { isMockMode } from "@/app/api/auth/lib/mock-mode";
 import { getSessionCookie } from "@/app/api/auth/lib/session";
 
 type ProfileUser = {
@@ -45,6 +46,7 @@ export async function GET() {
     return NextResponse.json({ user: mockUserFromSession(session) });
   }
 
+  if (!process.env.AUTH_API_URL) {
   const authApiUrl = process.env.AUTH_API_URL?.trim().replace(/\/+$/, "");
   if (!authApiUrl) {
     return NextResponse.json(
