@@ -1,65 +1,141 @@
 "use client";
 
-import { create } from "zustand";
-import type { Wallet } from "@/lib/api/wallets";
+import { useCallback, useSyncExternalStore } from "react";
 
-export interface WithdrawalDraft {
-  walletId: string;
-  amount: string;
+export type WithdrawalStep = "form" | "review" | "success";
+export type WithdrawalTransactionStatus = "success" | "failed" | "pending";
+
+export interface WithdrawalFormData {
   currency: string;
-  destination: string;
-  note?: string;
+  amount: string;
+  walletAddress: string;
+  memo: string;
 }
 
-export interface WithdrawalState {
-  draft: WithdrawalDraft;
-  wallets: Wallet[];
-  selectedWallet: Wallet | null;
-  isSubmitting: boolean;
-  error: string | null;
-  setDraft: (patch: Partial<WithdrawalDraft>) => void;
-  setWallets: (wallets: Wallet[]) => void;
-  selectWallet: (wallet: Wallet | null) => void;
-  setSubmitting: (value: boolean) => void;
-  setError: (error: string | null) => void;
+export interface WithdrawalState extends WithdrawalFormData {
+  step: WithdrawalStep;
+  transactionId: string | null;
+  transactionStatus: WithdrawalTransactionStatus | null;
+  errorMessage: string | null;
+  setStep: (step: WithdrawalStep) => void;
+  setFormData: (data: Partial<WithdrawalFormData>) => void;
+  setTransactionResult: (
+    transactionId: string | null,
+    status: WithdrawalTransactionStatus,
+    errorMessage?: string | null,
+  ) => void;
+  close: () => void;
   reset: () => void;
 }
 
-const initialDraft: WithdrawalDraft = {
-  walletId: "",
+export const initialWithdrawalState: WithdrawalFormData & {
+  step: WithdrawalStep;
+  transactionId: string | null;
+  transactionStatus: WithdrawalTransactionStatus | null;
+  errorMessage: string | null;
+} = {
+  step: "form",
+  currency: "USDC",
   amount: "",
-  currency: "",
-  destination: "",
-  note: "",
+  walletAddress: "",
+  memo: "",
+  transactionId: null,
+  transactionStatus: null,
+  errorMessage: null,
 };
 
-export const useWithdrawalStore = create<WithdrawalState>((set) => ({
-  draft: { ...initialDraft },
-  wallets: [],
-  selectedWallet: null,
-  isSubmitting: false,
-  error: null,
-  setDraft: (patch) =>
-    set((state) => ({ draft: { ...state.draft, ...patch } })),
-  setWallets: (wallets) => set({ wallets }),
-  selectWallet: (wallet) =>
-    set((state) => ({
-      selectedWallet: wallet,
-      draft: {
-        ...state.draft,
-        walletId: wallet?.id ?? "",
-        currency: wallet?.currency ?? state.draft.currency,
-      },
-    })),
-  setSubmitting: (value) => set({ isSubmitting: value }),
-  setError: (error) => set({ error }),
-  reset: () =>
-    set({
-      draft: { ...initialDraft },
-      selectedWallet: null,
-      isSubmitting: false,
-      error: null,
-    }),
-}));
+const listeners = new Set<() => void>();
+
+function emit() {
+  for (const listener of listeners) listener();
+}
+
+function subscribe(listener: () => void) {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+}
+
+function reset() {
+  state = buildState();
+  emit();
+}
+
+function setStep(step: WithdrawalStep) {
+  state = { ...state, step };
+  emit();
+}
+
+function setFormData(data: Partial<WithdrawalFormData>) {
+  state = { ...state, ...data };
+  emit();
+}
+
+function setTransactionResult(
+  transactionId: string | null,
+  transactionStatus: WithdrawalTransactionStatus,
+  errorMessage: string | null = null,
+) {
+  state = {
+    ...state,
+    transactionId,
+    transactionStatus,
+    errorMessage,
+  };
+  emit();
+}
+
+function close() {
+  reset();
+}
+
+const actions = {
+  setStep,
+  setFormData,
+  setTransactionResult,
+  close,
+  reset,
+};
+
+function buildState(): WithdrawalState {
+  return {
+    ...initialWithdrawalState,
+    ...actions,
+  };
+}
+
+let state: WithdrawalState = buildState();
+
+function getState() {
+  return state;
+}
+
+export const withdrawalStore = {
+  getState,
+  subscribe,
+  setStep,
+  setFormData,
+  setTransactionResult,
+  close,
+  reset,
+};
+
+export function useWithdrawalStore(): WithdrawalState;
+export function useWithdrawalStore<T>(selector: (state: WithdrawalState) => T): T;
+export function useWithdrawalStore<T>(
+  selector?: (state: WithdrawalState) => T,
+): T | WithdrawalState {
+  const getSnapshot = useCallback(
+    () => (selector ? selector(state) : state),
+    [selector],
+  );
+  const getServerSnapshot = useCallback(
+    () => (selector ? selector(state) : state),
+    [selector],
+  );
+
+  return useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
+}
 
 export default useWithdrawalStore;

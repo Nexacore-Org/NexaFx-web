@@ -1,9 +1,9 @@
 'use client';
 
-import { WithdrawalForm } from '@/components/withdraw/WithdrawalForm';
-import { WithdrawalReview } from '@/components/withdraw/WithdrawalReview';
-import { WithdrawalSuccess } from '@/components/withdraw/WithdrawalSuccess';
-import { useWithdrawalStore } from '@/lib/stores/withdrawal-store';
+import { WithdrawalForm } from '@/components/dashboard/withdrawal/WithdrawalForm';
+import WithdrawalReview from '@/components/dashboard/withdrawal/WithdrawalReview';
+import { WithdrawalSuccess } from '@/components/dashboard/withdrawal/WithdrawalSuccess';
+import { useWithdrawalStore } from '@/hooks/use-withdrawal-store';
 
 export default function WithdrawPage() {
   const step = useWithdrawalStore((state) => state.step);
