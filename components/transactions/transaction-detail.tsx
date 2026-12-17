@@ -2,13 +2,14 @@
 
 import { useCallback, useState } from "react";
 import Link from "next/link";
-import { formatMoney } from "@/lib/money";
+import { formatMoney, formatRate } from "@/lib/money";
 import { truncateAddress } from "@/lib/stellar";
 import { notify } from "@/lib/notify";
 import { CurrencyIcon } from "@/components/shared/currency-icon";
 import { OnchainDetails } from "@/components/transactions/onchain-details";
 import { ReceiptButton } from "@/components/transactions/receipt-button";
 import { type Transaction } from "@/lib/api/transactions";
+import { explorerUrl } from "@/lib/api/horizon";
 
 // ---------------------------------------------------------------------------
 // StatusPill
@@ -299,7 +300,7 @@ export function TransactionDetail({
           {tx.rate !== undefined && tx.destinationCurrency && (
             <DetailRow label="Exchange Rate">
               1 {tx.sourceCurrency} ={" "}
-              {formatMoney(tx.rate, tx.destinationCurrency)}{" "}
+              {formatRate(tx.rate)}{" "}
               {tx.destinationCurrency}
             </DetailRow>
           )}
@@ -349,7 +350,7 @@ export function TransactionDetail({
                 </span>
                 <CopyButton value={tx.hash} label="transaction hash" />
                 <a
-                  href={`https://stellar.expert/explorer/public/tx/${tx.hash}`}
+                  href={explorerUrl(tx.hash)}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="ml-1 inline-flex items-center gap-0.5 text-xs text-blue-600 hover:underline dark:text-blue-400"

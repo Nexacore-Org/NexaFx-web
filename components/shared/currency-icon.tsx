@@ -12,6 +12,10 @@ export function CurrencyIcon({ code }: { code: string }) {
         width={20}
         height={20}
         style={{ display: "inline-block" }}
+        onError={e => {
+          e.target.onError = undefined;
+          e.target.src = "/currencies/placeholder.svg";
+        }}
       />
     );
   }
@@ -19,14 +23,10 @@ export function CurrencyIcon({ code }: { code: string }) {
   // Fallback to a generic badge with the code
   return (
     <span
+      className="inline-flex items-center rounded-full px-2 py-1 text-xs font-medium"
       style={{
-        display: "inline-block",
-        background: "#e5e7eb",
-        color: "#1f2937",
-        borderRadius: "4px",
-        padding: "2px 6px",
-        fontSize: "12px",
-        fontFamily: "monospace",
+        background: "theme('colors.200')",
+        color: "theme('colors.800')",
       }}
     >
       {formatCode(code)}
