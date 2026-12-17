@@ -51,7 +51,7 @@ export function Topbar() {
               className="absolute right-0 z-50 mt-2 w-48 rounded-md border border-gray-200 bg-white py-1 shadow-lg"
             >
               <Link
-                href="/profile"
+                href="/settings/profile"
                 role="menuitem"
                 onClick={() => setMenuOpen(false)}
                 className="block px-4 py-2 text-sm text-gray-700 hover:bg-gray-50"
