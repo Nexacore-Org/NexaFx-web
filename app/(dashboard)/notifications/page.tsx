@@ -59,7 +59,7 @@ export default function NotificationsPage() {
       </div>
 
       <div
-        role="tablist"
+        role="group"
         aria-label="Filter notifications by category"
         className="mb-4 flex flex-wrap gap-2"
       >
@@ -68,9 +68,8 @@ export default function NotificationsPage() {
           return (
             <button
               key={item}
-              role="tab"
               type="button"
-              aria-selected={active}
+              aria-pressed={active}
               onClick={() => setFilter(item)}
               className={`rounded-full px-3 py-1 text-xs font-medium capitalize ${
                 active
