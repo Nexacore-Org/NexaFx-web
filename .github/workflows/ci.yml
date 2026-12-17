@@ -14,8 +14,34 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  ci:
-    name: Lint, Type-check, Build & E2E
+  # #1380: each check reports its own status; all jobs share the npm cache.
+  checks:
+    name: ${{ matrix.name }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: quality
+            run: npm run format:check && npm run lint && npm run check:unused && npm run check:nav && npm run check:audit-exceptions
+          - name: types
+            run: npm run type-check
+          - name: unit
+            run: npm test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: "npm"
+      - run: npm ci
+        env:
+          HUSKY: "0"
+      - run: ${{ matrix.run }}
+
+  build-e2e:
+    name: Build & E2E
     runs-on: ubuntu-latest
     timeout-minutes: 30
 
@@ -33,27 +59,6 @@ jobs:
         run: npm ci
         env:
           HUSKY: "0"
-
-      - name: Format check
-        run: npm run format:check
-
-      - name: Lint
-        run: npm run lint
-
-      - name: Type check
-        run: npm run type-check
-
-      - name: Unused files & unresolved imports (#1140)
-        run: npm run check:unused
-
-      - name: Nav routes check
-        run: npm run check:nav
-
-      - name: Audit exceptions check
-        run: npm run check:audit-exceptions
-
-      - name: Unit tests
-        run: npm test
 
       - name: Build
         run: npm run build

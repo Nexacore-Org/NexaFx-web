@@ -21,8 +21,8 @@ export const normaliseBroadcast = (b: Raw): Broadcast => ({
 
 const list = async <T,>(path: string, key: string, norm: (r: Raw) => T) =>
   ((await apiRequest<Record<string, Raw[] | undefined>>(api(path)))[key] ?? []).map(norm);
-const send = <T,>(path: string, method: "POST" | "PATCH" | "DELETE", body?: unknown) =>
-  apiRequest<T>(api(path), { method, body });
+const send = <T,>(path: string, method: "POST" | "PATCH" | "DELETE", body?: unknown, headers?: Record<string, string>) =>
+  apiRequest<T>(api(path), { method, body, headers });
 
 // Disputes (#1224)
 export const getDisputes = () => list("/admin/disputes", "disputes", normaliseDispute);
@@ -41,6 +41,6 @@ export const deleteAnnouncement = (id: string) => send<void>(`/admin/announcemen
 
 // Broadcast email (#1226)
 export const getBroadcastEmails = () => list("/admin/broadcasts", "broadcasts", normaliseBroadcast);
-export const sendBroadcastEmail = async (input: { subject: string; body: string; audience: string }) =>
-  normaliseBroadcast(await send<Raw>("/admin/broadcasts", "POST", input));
-export const deleteBroadcastEmail = (id: string) => send<void>(`/admin/broadcasts/${id}`, "DELETE");
+/** #1381: the same idempotency key on a retry lets the backend drop duplicate sends. */
+export const sendBroadcastEmail = async (input: { subject: string; body: string; audience: string }, idempotencyKey?: string) =>
+  normaliseBroadcast(await send<Raw>("/admin/broadcasts", "POST", input, idempotencyKey ? { "Idempotency-Key": idempotencyKey } : undefined));
