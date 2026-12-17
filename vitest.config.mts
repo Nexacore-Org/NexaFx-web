@@ -9,5 +9,7 @@ export default defineConfig({
     setupFiles: ["./vitest.setup.ts"],
     include: ["**/*.test.{ts,tsx}"],
     exclude: ["node_modules/**", ".next/**"],
+    // Explicit: import describe/it/vi from "vitest"; cleanup lives in vitest.setup.ts.
+    globals: false,
   },
 });
