@@ -1,52 +1,59 @@
 import { NextResponse } from "next/server";
+import { z } from "zod";
 
-const BACKEND_URL =
-  process.env.BACKEND_URL ??
-  process.env.NEXT_PUBLIC_BACKEND_URL ??
-  "http://localhost:8000";
+const UPSTREAM_TIMEOUT_MS = 10_000;
+const GENERIC_MESSAGE =
+  "If an account exists for that email, a reset email has been sent.";
+
+const forgotPasswordSchema = z.object({
+  email: z.string().trim().email(),
+});
 
 export async function POST(request: Request) {
-  let email: unknown;
-
+  let body: unknown;
   try {
-    const body = await request.json();
-    email = body?.email;
+    body = await request.json();
   } catch {
     return NextResponse.json(
-      { message: "If an account exists, a reset email has been sent." },
+      { message: "A valid email is required." },
       { status: 400 },
     );
   }
 
-  if (typeof email !== "string" || email.trim() === "") {
+  const parsed = forgotPasswordSchema.safeParse(body);
+  if (!parsed.success) {
     return NextResponse.json(
-      { message: "If an account exists, a reset email has been sent." },
+      { message: "A valid email is required." },
       { status: 400 },
+    );
+  }
+
+  const authApiUrl = process.env.AUTH_API_URL?.trim().replace(/\/+$/, "");
+  if (!authApiUrl) {
+    return NextResponse.json(
+      { error: "Authentication service is not configured" },
+      { status: 503 },
     );
   }
 
   try {
-    const backendResponse = await fetch(`${BACKEND_URL}/api/auth/forgot-password`, {
+    const upstream = await fetch(`${authApiUrl}/auth/forgot-password`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ email }),
+      body: JSON.stringify({ email: parsed.data.email }),
+      signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
     });
 
-    if (!backendResponse.ok) {
+    if (upstream.status === 429) {
+      const retryAfter = upstream.headers.get("Retry-After") ?? "60";
       return NextResponse.json(
-        { message: "If an account exists, a reset email has been sent." },
-        { status: backendResponse.status },
+        { message: "Too many requests. Please try again later." },
+        { status: 429, headers: { "Retry-After": retryAfter } },
       );
     }
 
-    return NextResponse.json(
-      { message: "If an account exists, a reset email has been sent." },
-      { status: 200 },
-    );
+    return NextResponse.json({ message: GENERIC_MESSAGE }, { status: 200 });
   } catch {
-    return NextResponse.json(
-      { message: "If an account exists, a reset email has been sent." },
-      { status: 502 },
-    );
+    return NextResponse.json({ message: GENERIC_MESSAGE }, { status: 200 });
   }
 }

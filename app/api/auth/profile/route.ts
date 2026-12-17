@@ -11,7 +11,9 @@ type ProfileUser = {
 const E2E_SESSION_PREFIX = "e2e-session-";
 
 function isMockMode(): boolean {
-  return process.env.E2E_MOCK === "1" || !process.env.AUTH_API_URL;
+  if (process.env.E2E_MOCK === "1") return true;
+  if (process.env.E2E_MOCK === "0") return false;
+  return process.env.NODE_ENV === "test";
 }
 
 function mockUserFromSession(session: string): ProfileUser {
@@ -43,8 +45,16 @@ export async function GET() {
     return NextResponse.json({ user: mockUserFromSession(session) });
   }
 
+  const authApiUrl = process.env.AUTH_API_URL?.trim().replace(/\/+$/, "");
+  if (!authApiUrl) {
+    return NextResponse.json(
+      { error: "Authentication service is not configured" },
+      { status: 503 },
+    );
+  }
+
   try {
-    const res = await fetch(`${process.env.AUTH_API_URL}/auth/profile`, {
+    const res = await fetch(`${authApiUrl}/auth/profile`, {
       headers: { Authorization: `Bearer ${session}` },
       cache: "no-store",
     });
