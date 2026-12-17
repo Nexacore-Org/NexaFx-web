@@ -1,88 +1,21 @@
-export interface CurrencyInfo {
-  code: string;
-  name: string;
-  symbol: string;
-  decimals: number;
-  type: "fiat" | "crypto";
-}
+/**
+ * #1385: lib/currencies.ts is the single currency registry and formatter.
+ * This module keeps its old import path working and adds amount helpers.
+ */
+import { formatMoney as formatCurrency, type Currency } from "./currencies";
 
-const currencyRegistry: Record<string, CurrencyInfo> = {
-  usd: {
-    code: "USD",
-    name: "US Dollar",
-    symbol: "$",
-    decimals: 2,
-    type: "fiat",
-  },
-  eur: { code: "EUR", name: "Euro", symbol: "€", decimals: 2, type: "fiat" },
-  ngn: {
-    code: "NGN",
-    name: "Nigerian Naira",
-    symbol: "₦",
-    decimals: 2,
-    type: "fiat",
-  },
-  xlm: {
-    code: "XLM",
-    name: "Stellar",
-    symbol: "XLM",
-    decimals: 7,
-    type: "crypto",
-  },
-  usdc: {
-    code: "USDC",
-    name: "USD Coin",
-    symbol: "USDC",
-    decimals: 6,
-    type: "crypto",
-  },
-  btc: {
-    code: "BTC",
-    name: "Bitcoin",
-    symbol: "₿",
-    decimals: 8,
-    type: "crypto",
-  },
-  eth: {
-    code: "ETH",
-    name: "Ethereum",
-    symbol: "Ξ",
-    decimals: 18,
-    type: "crypto",
-  },
-};
+export { getCurrency } from "./currencies";
+export type CurrencyInfo = Currency;
 
-export function getCurrency(code: string): CurrencyInfo | undefined {
-  return currencyRegistry[code.toLowerCase()];
-}
-
+/** Bare amount (no symbol); invalid input renders as an em dash. */
 export function formatMoney(
   amount: number | string,
   currencyCode: string,
   options: { compact?: boolean } = {},
 ): string {
-  const numericAmount =
-    typeof amount === "string" ? parseAmount(amount) : amount;
+  const numericAmount = typeof amount === "string" ? parseAmount(amount) : amount;
   if (isNaN(numericAmount)) return "—";
-
-  const currency = getCurrency(currencyCode) || { decimals: 2, symbol: "" };
-  const decimals = currency.decimals;
-
-  const formatter = new Intl.NumberFormat(undefined, {
-    minimumFractionDigits: decimals,
-    maximumFractionDigits: decimals,
-  });
-
-  const formatted = formatter.format(numericAmount);
-
-  if (options.compact) {
-    return new Intl.NumberFormat(undefined, {
-      notation: "compact",
-      maximumFractionDigits: 1,
-    }).format(numericAmount);
-  }
-
-  return formatted;
+  return formatCurrency(numericAmount, currencyCode, { ...options, symbol: false });
 }
 
 /** Small rates need significant digits, not fixed currency decimals. */

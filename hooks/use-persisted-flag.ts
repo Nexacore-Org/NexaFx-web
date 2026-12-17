@@ -43,8 +43,17 @@ export function usePersistedFlag(
     (listener) => {
       const listeners = getListeners(key);
       listeners.add(listener);
+      // #1386: another tab changed (or cleared) storage; key is null on clear().
+      const onStorage = (event: StorageEvent) => {
+        if (event.key !== null && event.key !== key) return;
+        values.set(key, event.key === null ? defaultValue : readStored(key, defaultValue));
+        hydratedKeys.add(key);
+        emit(key);
+      };
+      if (typeof window !== "undefined") window.addEventListener("storage", onStorage);
       return () => {
         listeners.delete(listener);
+        if (typeof window !== "undefined") window.removeEventListener("storage", onStorage);
       };
     },
     () => {

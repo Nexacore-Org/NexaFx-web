@@ -349,6 +349,22 @@ export interface CreateWithdrawalParams {
  * Returns the transaction if found, or `null` if the server returns 404.
  * Throws for other errors.
  */
+/** #1387: user disputes stay hidden until the backend endpoint ships. */
+export const disputesEnabled = process.env.NEXT_PUBLIC_DISPUTES_ENABLED === "true";
+export type DisputeReason = "not_received" | "wrong_amount" | "charged_but_failed" | "other";
+
+/** #1387: POST /transactions/:id/disputes (endpoint to be confirmed with the backend team). */
+export async function createDispute(
+  transactionId: string,
+  input: { reason: DisputeReason; description: string },
+): Promise<{ id: string; status: string }> {
+  const data = await apiRequest<Record<string, unknown> | null>(
+    apiUrl(`/transactions/${encodeURIComponent(transactionId)}/disputes`),
+    { method: "POST", body: input, headers: idempotencyHeader(generateIdempotencyKey()) },
+  );
+  return { id: String(data?.id ?? ""), status: String(data?.status ?? "open") };
+}
+
 export async function fetchTransaction(
   id: string,
 ): Promise<Transaction | null> {

@@ -8,6 +8,7 @@ import { notify } from "@/lib/notify";
 import { CurrencyIcon } from "@/components/shared/currency-icon";
 import { OnchainDetails } from "@/components/transactions/onchain-details";
 import { ReceiptButton } from "@/components/transactions/receipt-button";
+import { ReportProblemButton } from "@/components/transactions/report-problem";
 import { type Transaction } from "@/lib/api/transactions";
 
 // ---------------------------------------------------------------------------
@@ -385,6 +386,7 @@ export function TransactionDetail({
 
         {/* Action row */}
         <div className="flex flex-wrap items-center justify-end gap-3 border-t border-zinc-100 px-6 py-4 dark:border-zinc-800">
+          <ReportProblemButton tx={tx} />
           <ReceiptButton transaction={tx} userName={userName} />
         </div>
       </div>
