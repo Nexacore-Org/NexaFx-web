@@ -47,6 +47,7 @@ export interface HorizonTransaction {
 export type HorizonResult =
   | { status: "ok"; data: HorizonTransaction }
   | { status: "not_found" }
+  | { status: "invalid_hash" }
   | { status: "error"; message: string };
 
 // ---------------------------------------------------------------------------
@@ -85,6 +86,18 @@ export function explorerUrl(hash: string): string {
 }
 
 // ---------------------------------------------------------------------------
+// Validation
+// ---------------------------------------------------------------------------
+
+/** A valid Stellar transaction hash is exactly 64 lowercase hex characters. */
+const HASH_RE = /^[0-9a-fA-F]{64}$/;
+
+/** Returns true when `hash` is a structurally valid Stellar transaction hash. */
+export function isValidTransactionHash(hash: string): boolean {
+  return HASH_RE.test(hash);
+}
+
+// ---------------------------------------------------------------------------
 // API call
 // ---------------------------------------------------------------------------
 
@@ -99,6 +112,10 @@ export function explorerUrl(hash: string): string {
 export async function fetchHorizonTransaction(
   hash: string,
 ): Promise<HorizonResult> {
+  if (!isValidTransactionHash(hash)) {
+    return { status: "invalid_hash" };
+  }
+
   const url = `${HORIZON_URL}/transactions/${encodeURIComponent(hash)}`;
 
   let response: Response;

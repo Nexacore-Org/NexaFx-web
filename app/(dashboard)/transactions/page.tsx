@@ -78,7 +78,8 @@ function TransactionsInner() {
   // Derive state from URL
   const urlFilters = parseFilters(Object.fromEntries(searchParams.entries()));
   const urlSort = parseSortParams(Object.fromEntries(searchParams.entries()));
-  const urlPage = Math.max(0, parseInt(searchParams.get("page") ?? "0", 10));
+  const rawPage = parseInt(searchParams.get("page") ?? "0", 10);
+  const urlPage = Math.max(0, Number.isNaN(rawPage) ? 0 : rawPage);
 
   // Local controlled filter state (debounced for search text)
   const [localFilters, setLocalFilters] =
@@ -91,24 +92,27 @@ function TransactionsInner() {
     search: debouncedSearch,
   };
 
-  /** Push a new URL with updated params. page resets to 0 on filter changes. */
+  /** Push or replace a URL with updated params. page resets to 0 on filter changes. */
   function pushParams(
     filters: TransactionFiltersState,
     sort: TransactionSortState,
     page: number,
+    replace = false,
   ) {
     const params = new URLSearchParams();
     const f = serializeFilters(filters);
     const s = serializeSortParams(sort);
     Object.entries({ ...f, ...s }).forEach(([k, v]) => params.set(k, v));
     if (page > 0) params.set("page", String(page));
-    router.push(`?${params.toString()}`, { scroll: false });
+    const navigate = replace ? router.replace : router.push;
+    navigate(`?${params.toString()}`, { scroll: false });
   }
 
   function handleFiltersChange(next: TransactionFiltersState) {
     setLocalFilters(next);
-    // Reset to page 1 when filters change
-    pushParams(next, urlSort, 0);
+    // Reset to page 1 when filters change; use replace so typing doesn't
+    // stack history entries.
+    pushParams(next, urlSort, 0, true);
   }
 
   function handleSortChange(next: TransactionSortState) {
@@ -155,7 +159,22 @@ function TransactionsInner() {
           </p>
         </div>
         <div className="flex items-center gap-3">
-          <ExportButton />
+          <ExportButton
+            query={{
+              type: effectiveFilters.type || undefined,
+              status: effectiveFilters.status || undefined,
+              currency: effectiveFilters.currency || undefined,
+              search: effectiveFilters.search || undefined,
+              dateFrom: effectiveFilters.dateFrom || undefined,
+              dateTo: effectiveFilters.dateTo || undefined,
+              sort: urlSort.field,
+              dir: urlSort.dir,
+            }}
+            dateRange={{
+              from: effectiveFilters.dateFrom || undefined,
+              to: effectiveFilters.dateTo || undefined,
+            }}
+          />
           <Link
             href="/dashboard"
             className="rounded-lg border border-zinc-300 px-4 py-2 text-sm font-medium text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-800"

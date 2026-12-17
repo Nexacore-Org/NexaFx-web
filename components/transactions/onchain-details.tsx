@@ -151,6 +151,13 @@ export function OnchainDetails({ hash }: OnchainDetailsProps) {
             </p>
           )}
 
+          {!loading && result?.status === "invalid_hash" && (
+            <p className="pt-4 text-sm text-amber-700 dark:text-amber-400">
+              This transaction does not have a valid Stellar hash and cannot be
+              looked up on-chain.
+            </p>
+          )}
+
           {!loading && result?.status === "error" && (
             <p className="pt-4 text-sm text-amber-700 dark:text-amber-400">
               Could not load on-chain details right now.{" "}
