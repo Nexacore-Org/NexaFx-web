@@ -2,5 +2,9 @@
 node_modules
 package-lock.json
 next-env.d.ts
+# #1390: generated test/report output is not source.
+coverage
+playwright-report
+test-results
 app/turbo.json
 app/field.json

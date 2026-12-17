@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
 const api = vi.hoisted(() => ({ fetchProfile: vi.fn(), updateProfile: vi.fn() }));
 vi.mock("../../../../lib/api/user", () => api);
+vi.mock("@/components/providers/auth-provider", () => ({ useAuth: () => ({ user: null, setUser: vi.fn() }) }));
 import SettingsProfilePage from "./page";
 
 describe("SettingsProfilePage", () => {

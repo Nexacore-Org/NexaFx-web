@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useForm } from "react-hook-form";
+import { useAuth } from "@/components/providers/auth-provider";
 import {
   SettingsCard,
   SettingsSection,
@@ -11,6 +12,7 @@ import { fetchProfile, updateProfile } from "../../../../lib/api/user";
 
 export default function SettingsProfilePage() {
   const queryClient = useQueryClient();
+  const { user, setUser } = useAuth();
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
 
@@ -23,6 +25,8 @@ export default function SettingsProfilePage() {
     mutationFn: updateProfile,
     onSuccess: (profile) => {
       queryClient.setQueryData(["profile"], profile);
+      // #1389: keep the topbar (AuthProvider user) in step with the saved profile.
+      if (user) setUser({ ...user, firstName: profile.firstName, lastName: profile.lastName, phone: profile.phone });
       setError(null);
       setSaved(true);
     },
