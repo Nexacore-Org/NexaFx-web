@@ -1,170 +1,82 @@
-/* eslint-disable react-hooks/set-state-in-effect, react-hooks/exhaustive-deps, @typescript-eslint/no-explicit-any */
-'use client';
+import TransactionsTable from "@/components/admin/transactions-table";
+import { getAdminTransactions } from "@/lib/api/admin";
+import AdminPagination from "@/components/admin/pagination";
 
-import { useState, useEffect } from "react";
-import { Loader2, ListFilter, Download } from "lucide-react";
-import { TableTransaction } from "@/components/admin/transaction/TableTransaction";
-import { TransactionFilters } from "@/components/admin/transaction/TransactionFilters";
-import { getAdminTransactions, AdminTransaction } from "@/lib/api/admin";
-import { EmptyState } from "@/components/shared/empty-state";
-import { AdminTableRowSkeleton } from "@/components/shared/page-skeletons";
-import { exportTransactionsToCSV } from "@/app/lib/utils/csv-export";
+export default async function AdminTransactionsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{
+    page?: string;
+    search?: string;
+    type?: string;
+    status?: string;
+    from?: string;
+    to?: string;
+  }>;
+}) {
+  const params = await searchParams;
+  const page = Number(params.page) || 1;
+  const search = params.search ?? "";
+  const type = params.type ?? "";
+  const status = params.status ?? "";
+  const from = params.from ?? "";
+  const to = params.to ?? "";
 
-function adminToTransactionCSV(tx: AdminTransaction) {
-  return {
-    date: tx.date,
-    type: tx.type,
-    currency: tx.currency,
-    amount: tx.amount,
-    status: tx.status,
-    reference: tx.txId,
-    description: "",
-  };
-}
+  const { transactions, total, pageSize } = await getAdminTransactions({
+    page,
+    search,
+    type,
+    status,
+    from,
+    to,
+  });
 
-const ITEMS_PER_PAGE = 10;
-
-export default function TransactionPage() {
-  const [searchQuery, setSearchQuery] = useState("");
-  const [debouncedSearch, setDebouncedSearch] = useState("");
-  const [activeFilter, setActiveFilter] = useState("All");
-  const [currentPage, setCurrentPage] = useState(1);
-  const [transactions, setTransactions] = useState<AdminTransaction[]>([]);
-  const [totalCount, setTotalCount] = useState(0);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-
-  // Debounce search query
-  useEffect(() => {
-    const handler = setTimeout(() => {
-      setDebouncedSearch(searchQuery);
-      setCurrentPage(1);
-    }, 350);
-
-    return () => clearTimeout(handler);
-  }, [searchQuery]);
-
-  const loadTransactions = async () => {
-    try {
-      setLoading(true);
-      const res = await getAdminTransactions({
-        page: currentPage,
-        limit: ITEMS_PER_PAGE,
-        search: debouncedSearch,
-        type: activeFilter,
-      });
-      setTransactions(res.data);
-      setTotalCount(res.total);
-      setError(null);
-    } catch (err: any) {
-      console.error("Failed to load admin transactions", err);
-      setError(err?.message || "Failed to fetch transactions. Please try again.");
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    loadTransactions();
-  }, [currentPage, debouncedSearch, activeFilter]);
-
-  const totalPages = Math.ceil(totalCount / ITEMS_PER_PAGE);
-  const startEntry = totalCount === 0 ? 0 : (currentPage - 1) * ITEMS_PER_PAGE + 1;
-  const endEntry = Math.min(currentPage * ITEMS_PER_PAGE, totalCount);
-
-  const handleFilterChange = (filter: string) => {
-    setActiveFilter(filter);
-    setCurrentPage(1);
-  };
-
-  const handleNextPage = () => {
-    if (currentPage < totalPages) {
-      setCurrentPage(currentPage + 1);
-    }
-  };
-
-  const handleSeeAll = () => {
-    setCurrentPage(1);
-    setSearchQuery("");
-    setActiveFilter("All");
-  };
+  const totalPages = Math.max(1, Math.ceil(total / pageSize));
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
-        <TransactionFilters 
-          searchQuery={searchQuery}
-          onSearchChange={setSearchQuery}
-          activeFilter={activeFilter}
-          onFilterChange={handleFilterChange}
-          totalCount={totalCount}
-          variant="admin"
-        />
-        <button
-          onClick={() => {
-            const csvData = transactions.map(adminToTransactionCSV);
-            exportTransactionsToCSV(csvData as never);
-          }}
-          className="flex items-center gap-2 px-4 py-2 border border-gray-300 rounded-lg text-sm font-medium hover:bg-gray-50 transition-colors"
-        >
-          <Download className="w-4 h-4" />
-          Export CSV
-        </button>
-      </div>
-
-      {error ? (
-        <div className="bg-red-50 border border-red-200 rounded-lg p-6 text-center text-red-600">
-          <p className="font-semibold">{error}</p>
-          <button 
-            onClick={loadTransactions} 
-            className="mt-3 px-4 py-2 bg-red-600 hover:bg-red-700 text-white rounded-lg text-sm font-medium transition-colors"
-          >
-            Retry
-          </button>
-        </div>
-      ) : loading ? (
-        <AdminTableRowSkeleton rows={5} columns={6} />
-      ) : transactions.length === 0 && (searchQuery || activeFilter !== "All") ? (
-        <EmptyState
-          icon={<ListFilter className="h-16 w-16" />}
-          title="No transactions found"
-          description="No transactions match the current filters."
-          action={{ label: "Clear filters", onClick: handleSeeAll }}
-        />
-      ) : transactions.length === 0 ? (
-        <EmptyState
-          icon={<ListFilter className="h-16 w-16" />}
-          title="No transactions yet"
-          description="Transactions will appear here once users start making deposits and conversions."
-        />
-      ) : (
-        <>
-          <TableTransaction transactions={transactions} />
-          
-          {/* Pagination */}
-          <div className="flex items-center justify-between mt-4">
-            <p className="text-sm text-gray-600">
-              Showing {startEntry} to {endEntry} of {totalCount} entries
-            </p>
-            
-            <div className="flex gap-3">
-              <button
-                onClick={handleSeeAll}
-                className="px-4 py-2 border border-gray-300 rounded-lg text-sm font-medium hover:bg-gray-50 transition-colors"
-              >
-                See All
-              </button>
-              <button
-                onClick={handleNextPage}
-                disabled={currentPage >= totalPages || totalCount === 0}
-                className="px-4 py-2 bg-gray-900 text-white rounded-lg text-sm font-medium hover:bg-gray-800 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-              >
-                Next
-              </button>
-            </div>
-          </div>
-        </>
-      )}
+      <h1 className="text-2xl font-semibold">Transactions</h1>
+      <form method="get" className="flex flex-wrap items-end gap-3 text-sm">
+        {/* Submitting a GET form drops `page`, so results reset to page 1. */}
+        <label className="flex flex-col gap-1">
+          Search
+          <input name="search" defaultValue={search} className="rounded-md border px-3 py-1.5" />
+        </label>
+        <label className="flex flex-col gap-1">
+          Type
+          <select name="type" defaultValue={type} className="rounded-md border px-3 py-1.5">
+            <option value="">All</option>
+            <option value="deposit">Deposit</option>
+            <option value="withdrawal">Withdrawal</option>
+            <option value="conversion">Conversion</option>
+          </select>
+        </label>
+        <label className="flex flex-col gap-1">
+          Status
+          <select name="status" defaultValue={status} className="rounded-md border px-3 py-1.5">
+            <option value="">All</option>
+            <option value="pending">Pending</option>
+            <option value="completed">Completed</option>
+            <option value="failed">Failed</option>
+          </select>
+        </label>
+        <label className="flex flex-col gap-1">
+          From
+          <input type="date" name="from" defaultValue={from} className="rounded-md border px-3 py-1.5" />
+        </label>
+        <label className="flex flex-col gap-1">
+          To
+          <input type="date" name="to" defaultValue={to} className="rounded-md border px-3 py-1.5" />
+        </label>
+        <button type="submit" className="rounded-md border px-3 py-1.5">Apply filters</button>
+      </form>
+      <TransactionsTable transactions={transactions} />
+      <AdminPagination
+        basePath="/admin/transactions"
+        params={params}
+        page={page}
+        totalPages={totalPages}
+      />
     </div>
   );
 }

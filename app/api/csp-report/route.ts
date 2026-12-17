@@ -1,49 +1,120 @@
-import { NextRequest, NextResponse } from "next/server";
+/**
+ * Receives Content-Security-Policy violation reports.
+ *
+ * Accepts both the legacy `report-uri` format (`application/csp-report`,
+ * `{ "csp-report": {...} }`) and the Reporting API format
+ * (`application/reports+json`, `[{ type: "csp-violation", body: {...} }]`).
+ * Reports are logged as a compact summary; query strings and fragments are
+ * stripped from URLs so tokens never land in logs.
+ */
 
-// Collects CSP violation reports sent by the browser against the
-// Content-Security-Policy-Report-Only header set in middleware.ts. Never
-// blocks anything on its own -- this only records what a tightened policy
-// would have blocked, so it can be validated before being enforced.
-// See SECURITY.md ("CSP Rollout Process").
-//
-// Browsers may POST either the legacy report-uri shape
-// ({"csp-report": {...}}, Content-Type: application/csp-report) or the
-// modern Reporting API shape ([{type, url, body}, ...],
-// Content-Type: application/reports+json). We accept both.
-export async function POST(req: NextRequest) {
-  let payload: unknown;
-  try {
-    payload = await req.json();
-  } catch {
-    // Malformed report body -- nothing useful to log, but still ack so the
-    // browser doesn't retry.
-    return new NextResponse(null, { status: 204 });
-  }
+export const MAX_REPORT_BYTES = 16 * 1024;
+const MAX_REPORTS_PER_REQUEST = 20;
 
-  const reports = normalizeReports(payload);
-
-  for (const report of reports) {
-    // Unconditional console output (not the dev-only `logger` util) so
-    // reports show up in production platform logs, which is the whole
-    // point -- these are real user sessions, not local dev noise. Tagged
-    // so it's easy to grep/filter in whatever log aggregation is in use.
-    console.warn(
-      "[CSP Report][source=csp-report-only]",
-      JSON.stringify(report),
-    );
-  }
-
-  return new NextResponse(null, { status: 204 });
+export interface CspViolationSummary {
+  documentUri: string | null;
+  blockedUri: string | null;
+  violatedDirective: string | null;
+  effectiveDirective: string | null;
+  disposition: string | null;
+  sourceFile: string | null;
+  lineNumber: number | null;
 }
 
-function normalizeReports(payload: unknown): unknown[] {
+type RawReport = Record<string, unknown>;
+
+function str(value: unknown): string | null {
+  return typeof value === "string" && value.length > 0 ? value.slice(0, 512) : null;
+}
+
+function num(value: unknown): number | null {
+  return typeof value === "number" && Number.isFinite(value) ? value : null;
+}
+
+/** Drops query string and fragment; keeps keywords like `inline` / `eval`. */
+export function scrubUri(value: unknown): string | null {
+  const raw = str(value);
+  if (!raw) return null;
+  try {
+    const url = new URL(raw);
+    return `${url.origin}${url.pathname}`;
+  } catch {
+    return raw.split(/[?#]/)[0];
+  }
+}
+
+function summarise(report: RawReport): CspViolationSummary {
+  const pick = (...keys: string[]) => {
+    for (const key of keys) if (report[key] !== undefined) return report[key];
+    return undefined;
+  };
+  return {
+    documentUri: scrubUri(pick("document-uri", "documentURL")),
+    blockedUri: scrubUri(pick("blocked-uri", "blockedURL")),
+    violatedDirective: str(pick("violated-directive")),
+    effectiveDirective: str(pick("effective-directive", "effectiveDirective")),
+    disposition: str(pick("disposition")),
+    sourceFile: scrubUri(pick("source-file", "sourceFile")),
+    lineNumber: num(pick("line-number", "lineNumber")),
+  };
+}
+
+/** Normalises either report format into violation summaries. */
+export function parseCspReports(payload: unknown): CspViolationSummary[] {
   if (Array.isArray(payload)) {
-    // Reporting API batch format: [{ type: "csp-violation", body: {...} }, ...]
-    return payload;
+    return payload
+      .slice(0, MAX_REPORTS_PER_REQUEST)
+      .filter(
+        (entry): entry is { type?: unknown; body: RawReport } =>
+          typeof entry === "object" &&
+          entry !== null &&
+          typeof (entry as { body?: unknown }).body === "object" &&
+          (entry as { body?: unknown }).body !== null &&
+          ((entry as { type?: unknown }).type === undefined ||
+            (entry as { type?: unknown }).type === "csp-violation"),
+      )
+      .map((entry) => summarise(entry.body));
   }
-  if (payload && typeof payload === "object" && "csp-report" in payload) {
-    // Legacy report-uri format: { "csp-report": {...} }
-    return [(payload as { "csp-report": unknown })["csp-report"]];
+
+  if (typeof payload === "object" && payload !== null) {
+    const legacy = (payload as { "csp-report"?: unknown })["csp-report"];
+    if (typeof legacy === "object" && legacy !== null) {
+      return [summarise(legacy as RawReport)];
+    }
   }
-  return payload ? [payload] : [];
+
+  return [];
+}
+
+function noContent(status = 204) {
+  return new Response(null, { status });
+}
+
+export async function POST(request: Request) {
+  const declaredLength = Number(request.headers.get("content-length") ?? "0");
+  if (declaredLength > MAX_REPORT_BYTES) return noContent(413);
+
+  let text: string;
+  try {
+    text = await request.text();
+  } catch {
+    return noContent(400);
+  }
+  if (text.length > MAX_REPORT_BYTES) return noContent(413);
+
+  let payload: unknown;
+  try {
+    payload = JSON.parse(text);
+  } catch {
+    return noContent(400);
+  }
+
+  const reports = parseCspReports(payload);
+  if (reports.length === 0) return noContent(400);
+
+  for (const report of reports) {
+    console.warn("[csp-report]", JSON.stringify(report));
+  }
+
+  return noContent(204);
 }

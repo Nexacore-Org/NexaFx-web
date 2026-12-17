@@ -1,33 +1,80 @@
-import { Page } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
 
-export async function login(page: Page): Promise<void> {
-  const email = process.env.E2E_TEST_EMAIL;
-  const password = process.env.E2E_TEST_PASSWORD;
-  const otp = process.env.E2E_TEST_OTP || "000000";
+export function uniqueEmail(prefix = "user"): string {
+  return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}@example.com`;
+}
 
-  if (!email || !password) {
-    throw new Error(
-      "E2E_TEST_EMAIL and E2E_TEST_PASSWORD environment variables must be set"
-    );
-  }
+/** Assert no access/refresh tokens in localStorage, sessionStorage or non-httpOnly cookies. */
+export async function assertNoClientTokenLeak(page: Page): Promise<void> {
+  const storageLeaks = await page.evaluate(() => {
+    const tokenPattern = /token|access|refresh|jwt|session/i;
+    const jwtPattern = /^eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+/;
+    const leaks: Array<{ area: string; key: string }> = [];
 
-  await page.goto("/sign-in");
+    const scan = (storage: Storage, area: string) => {
+      for (let index = 0; index < storage.length; index += 1) {
+        const key = storage.key(index) ?? "";
+        const value = storage.getItem(key) ?? "";
+        if (
+          tokenPattern.test(key) ||
+          (value.length > 0 &&
+            (tokenPattern.test(value) || jwtPattern.test(value)))
+        ) {
+          leaks.push({ area, key });
+        }
+      }
+    };
 
-  await page.fill(
-    'input[title="Email address or mobile number"]',
-    email
+    scan(window.localStorage, "localStorage");
+    scan(window.sessionStorage, "sessionStorage");
+    return leaks;
+  });
+
+  expect(storageLeaks, "no auth tokens in browser storage").toEqual([]);
+
+  const cookies = await page.context().cookies();
+  const readableSecrets = cookies.filter(
+    (cookie) =>
+      !cookie.httpOnly &&
+      cookie.value.length > 0 &&
+      /token|access|refresh|jwt|session/i.test(cookie.name),
   );
-  await page.fill('input[title="Password"]', password);
-  await page.click('button[type="submit"]');
+  expect(readableSecrets, "no non-httpOnly token cookies").toEqual([]);
+}
 
-  await page.waitForURL("**/verify-otp**");
+export async function signupViaUi(
+  page: Page,
+  email: string,
+  password = "Password1!",
+): Promise<void> {
+  await page.goto("/signup");
+  await page.getByLabel("First Name").fill("Test");
+  await page.getByLabel("Last Name").fill("User");
+  await page.getByLabel("Email").fill(email);
+  await page.getByLabel("Password", { exact: true }).fill(password);
+  await page.getByLabel("Confirm Password").fill(password);
+  await page.getByRole("checkbox").check();
+  await page.getByRole("button", { name: /sign up/i }).click();
+  await expect(page).toHaveURL(/\/verify/);
+}
 
-  const inputs = page.locator('input[inputmode="numeric"]');
-  const digits = otp.split("");
-  for (let i = 0; i < digits.length; i++) {
-    await inputs.nth(i).fill(digits[i]);
-  }
+export async function loginViaUi(
+  page: Page,
+  email: string,
+  password = "Password1!",
+): Promise<void> {
+  await page.goto("/login");
+  await page.getByLabel("Email").fill(email);
+  await page.getByLabel("Password").fill(password);
+  await page.getByRole("button", { name: /sign in/i }).click();
+  await expect(page).toHaveURL(/\/dashboard/);
+}
 
-  await page.click('button[type="submit"]');
-  await page.waitForURL("**/dashboard**");
+export async function loginAs(page: Page, email: string, password: string) {
+  await loginViaUi(page, email, password);
+}
+
+export async function logout(page: Page) {
+  await page.getByRole("button", { name: /logout|sign out|log out/i }).click();
+  await page.waitForURL(/\/login/);
 }

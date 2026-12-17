@@ -1,443 +1,456 @@
-import { apiClient } from "../api-client";
-import { pickField } from "./pick-field";
-import { formatDateTimeGB } from "../utils/format";
+import { ApiError, apiRequest } from "../api-client";
+import { generateIdempotencyKey, idempotencyHeader } from "../idempotency";
+import type { SortDirection, SortField } from "../transaction-sort";
 
-export type TransactionStatus = "Success" | "Pending" | "Failed";
-export type TransactionType = "Deposit" | "Withdraw" | "Convert";
-
-export interface TransactionFilters {
-  type?: string;
-  status?: string;
-  page?: number;
-  limit?: number;
-  startDate?: string;
-  endDate?: string;
+/** Resolve API paths against the configured backend base (#1168). */
+function apiUrl(path: string): string {
+  const base = (process.env.NEXT_PUBLIC_API_URL ?? "/api").replace(/\/$/, "");
+  return `${base}${path.startsWith("/") ? path : `/${path}`}`;
 }
+
+/**
+ * NOTE: The backend transactions contract is NOT confirmed. The app has no reachable
+ * backend, so the shapes below are documented assumptions kept in this module.
+ * Every field is normalised at the read boundary with `??`, so a partial response
+ * renders safely rather than crashing.
+ */
+
+export type TransactionType = "convert" | "deposit" | "withdraw" | "transfer";
+export type TransactionStatus = "completed" | "pending" | "failed";
 
 export interface Transaction {
   id: string;
   type: TransactionType;
-  currency: string;
-  toCurrency?: string;
-  amount: number;
-  amountString: string;
-  date: string;
-  rawDate?: string;
   status: TransactionStatus;
-  reference: string;
-  description?: string;
+  sourceAmount: number;
+  sourceCurrency: string;
+  destinationAmount?: number;
+  destinationCurrency?: string;
+  /** Exchange rate applied (source per destination unit). */
+  rate?: number;
+  /** Fee charged in source currency. */
   fee?: number;
-  exchangeRate?: number;
-  toAmount?: number;
-  walletAddress?: string;
+  createdAt: string;
+  updatedAt?: string;
+  counterparty?: string;
+  /** Stellar memo attached to the on-chain operation. */
+  memo?: string;
+  description?: string;
+  /** Stellar transaction hash (hex). */
+  hash?: string;
+  /** Human-readable reference ID (may differ from internal UUID). */
+  referenceId?: string;
 }
 
-export interface TransactionQueryDto {
-  page?: number;
+export interface TransactionsQuery {
   limit?: number;
+  /** Zero-based page index for page-based pagination. */
+  page?: number;
+  cursor?: string;
+  type?: TransactionType;
+  status?: TransactionStatus;
+  currency?: string;
   search?: string;
-  type?: string;
-  status?: string;
-  from?: string;
-  to?: string;
+  dateFrom?: string;
+  dateTo?: string;
+  /** Server-side sort field; omitted when the caller uses the default. */
+  sort?: SortField;
+  /** Server-side sort direction; omitted when the caller uses the default. */
+  dir?: SortDirection;
 }
 
-export interface PaginatedTransactions {
-  data: Transaction[];
-  total: number;
-  page: number;
-  limit: number;
+export interface TransactionsResponse {
+  transactions: Transaction[];
+  nextCursor?: string | null;
+  total?: number;
+  /** Total number of pages when using page-based pagination. */
   totalPages?: number;
+  /** Current page (0-based). */
+  page?: number;
+  /** True for the local development fallback, which needs client-side sorting. */
+  isFallback?: boolean;
 }
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-export function mapTransaction(dto: Record<string, any>): Transaction {
-  const typeMap: Record<string, TransactionType> = {
-    deposit: "Deposit",
-    withdrawal: "Withdraw",
-    withdraw: "Withdraw",
-    convert: "Convert",
-    conversion: "Convert",
-    exchange: "Convert",
-  };
-  const statusMap: Record<string, TransactionStatus> = {
-    success: "Success",
-    pending: "Pending",
-    failed: "Failed",
-  };
+/**
+ * Maps a `TransactionStatus` to the label shown in the withdrawal success pill.
+ * `completed` -> "Completed", `failed` -> "Failed", `pending` -> "Pending".
+ */
+export function getTransactionStatusLabel(status: TransactionStatus): string {
+  switch (status) {
+    case "completed":
+      return "Completed";
+    case "failed":
+      return "Failed";
+    case "pending":
+    default:
+      return "Pending";
+  }
+}
 
-  const type =
-    typeMap[(dto.type as string)?.toLowerCase()] ??
-    (dto.type as TransactionType);
-  const status =
-    statusMap[(dto.status as string)?.toLowerCase()] ??
-    (dto.status as TransactionStatus);
+/**
+ * A transaction is final once it reaches `completed` or `failed`; polling
+ * should stop at that point.
+ */
+export function isFinalTransactionStatus(status: TransactionStatus): boolean {
+  return status === "completed" || status === "failed";
+}
 
-  const currency = (dto.currency as string) ?? "";
-  const amount = Number(dto.amount) || 0;
+/**
+ * Thrown when a money-moving request succeeds but the backend response does not
+ * include a transaction id. Callers should treat this as a failed operation.
+ */
+export class MissingTransactionIdError extends Error {
+  constructor(operation: string) {
+    super(`${operation} response did not include a transaction id`);
+    this.name = "MissingTransactionIdError";
+  }
+}
 
-  let amountString = `${amount.toLocaleString()} ${currency}`;
-  if (type === "Deposit") amountString = `+ ${amountString}`;
-  else if (type === "Withdraw") amountString = `- ${amountString}`;
+function num(val: unknown, fallback = 0): number {
+  if (typeof val === "number" && Number.isFinite(val)) return val;
+  if (typeof val === "string") {
+    const parsed = parseFloat(val);
+    if (Number.isFinite(parsed)) return parsed;
+  }
+  return fallback;
+}
 
-  const rawDate = (pickField(dto, "createdAt", "date", "created_at") ??
-    "") as string;
-  const date = rawDate
-    ? new Date(rawDate).toLocaleString("en-GB", {
-        day: "2-digit",
-        month: "2-digit",
-        year: "numeric",
-        hour: "2-digit",
-        minute: "2-digit",
-      })
-    : "";
-  const rawDate = (dto.createdAt ?? dto.date ?? dto.created_at) as string;
-  const date = rawDate ? formatDateTimeGB(rawDate) : "";
+function str(val: unknown, fallback = ""): string {
+  return typeof val === "string" ? val : fallback;
+}
+
+/**
+ * Extract a transaction id from a create response, throwing a typed error when
+ * the backend omits it instead of silently casting `undefined` to a string.
+ */
+function requireTransactionId(data: unknown, operation: string): string {
+  const id =
+    data && typeof data === "object"
+      ? (data as Record<string, unknown>).transactionId ??
+        (data as Record<string, unknown>).id
+      : undefined;
+  if (typeof id !== "string" || id.length === 0) {
+    throw new MissingTransactionIdError(operation);
+  }
+  return id;
+}
+
+export function normaliseTransaction(raw: unknown): Transaction {
+  if (!raw || typeof raw !== "object") {
+    return {
+      id: "unknown",
+      type: "convert",
+      status: "completed",
+      sourceAmount: 0,
+      sourceCurrency: "USD",
+      createdAt: new Date().toISOString(),
+    };
+  }
+
+  const d = raw as Record<string, unknown>;
+  const rawType = str(d.type).toLowerCase();
+  const type: TransactionType = [
+    "convert",
+    "deposit",
+    "withdraw",
+    "transfer",
+  ].includes(rawType)
+    ? (rawType as TransactionType)
+    : "convert";
+
+  const rawStatus = str(d.status).toLowerCase();
+  const status: TransactionStatus = ["completed", "pending", "failed"].includes(
+    rawStatus,
+  )
+    ? (rawStatus as TransactionStatus)
+    : "pending";
+
+  const destAmt =
+    d.destinationAmount !== undefined ? num(d.destinationAmount) : undefined;
+  const destCurr =
+    typeof d.destinationCurrency === "string"
+      ? d.destinationCurrency
+      : undefined;
 
   return {
-    id: pickField(dto, "id", "_id") as string,
+    id: str(d.id),
     type,
-    currency,
-    toCurrency: pickField(dto, "toCurrency", "to_currency") as
-      string | undefined,
-    amount,
-    amountString,
-    date,
-    // Display "date" is locale-formatted (DD/MM/YYYY) and isn't safely
-    // re-parseable for sorting — keep the original ISO-ish value around
-    // for that purpose.
-    rawDate: rawDate ?? "",
     status,
-    reference: (pickField(
-      dto,
-      "reference",
-      "transactionRef",
-      "transaction_ref",
-    ) ?? "") as string,
-    description: dto.description as string | undefined,
-    fee: dto.fee as number | undefined,
-    exchangeRate: pickField(dto, "exchangeRate", "exchange_rate") as
-      number | undefined,
-    toAmount: pickField(dto, "toAmount", "to_amount") as number | undefined,
-    walletAddress: pickField(
-      dto,
-      "walletAddress",
-      "wallet_address",
-      "address",
-    ) as string | undefined,
+    sourceAmount: num(d.sourceAmount ?? d.amount),
+    sourceCurrency: str(d.sourceCurrency ?? d.currency, "USD").toUpperCase(),
+    destinationAmount: destAmt,
+    destinationCurrency: destCurr ? destCurr.toUpperCase() : undefined,
+    rate: d.rate !== undefined ? num(d.rate) : undefined,
+    fee: d.fee !== undefined ? num(d.fee) : undefined,
+    createdAt: str(d.createdAt ?? d.timestamp),
+    updatedAt: typeof d.updatedAt === "string" ? d.updatedAt : undefined,
+    counterparty:
+      typeof d.counterparty === "string" ? d.counterparty : undefined,
+    memo: typeof d.memo === "string" ? d.memo : undefined,
+    description: typeof d.description === "string" ? d.description : undefined,
+    hash: typeof d.hash === "string" ? d.hash : undefined,
+    referenceId: typeof d.referenceId === "string" ? d.referenceId : undefined,
   };
 }
 
-/**
- * GET /transactions
- *
- * Fetches the paginated transaction list for the signed-in user. Accepts
- * either a raw array response or an object wrapping the list under
- * `data`/`transactions`/`items`, with the total under `total`/`totalCount`/`count`.
- */
-export async function getTransactions(
-  query: TransactionQueryDto & TransactionFilters = {},
-  fetchOptions?: { signal?: AbortSignal },
-): Promise<PaginatedTransactions> {
-  const params: Record<string, string> = {};
-  if (query.page) params.page = String(query.page);
-  if (query.limit) params.limit = String(query.limit);
-  if (query.search) params.search = query.search;
+export async function fetchTransactions(
+  query: TransactionsQuery = {},
+): Promise<TransactionsResponse> {
+  try {
+    const queryParams: Record<string, string | number> = {};
+    if (query.limit) queryParams.limit = query.limit;
+    if (query.cursor) queryParams.cursor = query.cursor;
+    if (query.type) queryParams.type = query.type;
+    if (query.status) queryParams.status = query.status;
+    if (query.currency) queryParams.currency = query.currency;
+    if (query.search) queryParams.search = query.search;
+    if (query.dateFrom) queryParams.dateFrom = query.dateFrom;
+    if (query.dateTo) queryParams.dateTo = query.dateTo;
+    if (query.page !== undefined) queryParams.page = query.page;
+    if (query.sort) queryParams.sort = query.sort;
+    if (query.dir) queryParams.dir = query.dir;
 
-  const typeValue = query.type && query.type !== "All" ? query.type : undefined;
-  if (typeValue) {
-    const typeParam =
-      typeValue === "Withdraw" ? "withdrawal" : typeValue.toLowerCase();
-    params.type = typeParam;
-  }
+    const data = await apiRequest<unknown>(apiUrl("/transactions"), {
+      query: queryParams,
+    });
 
-  const statusValue =
-    query.status && query.status !== "All" ? query.status : undefined;
-  if (statusValue) {
-    params.status = statusValue.toLowerCase();
-  }
-
-  const from = query.from || query.startDate;
-  if (from) params.from = from;
-
-  const to = query.to || query.endDate;
-  if (to) params.to = to;
-
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const json = await apiClient<any>("/transactions", {
-    params,
-    signal: fetchOptions?.signal,
-  });
-
-  let dataList: Array<Record<string, unknown>> = [];
-  let total = 0;
-  let page = query.page ?? 1;
-  let limit = query.limit ?? 20;
-
-  if (Array.isArray(json)) {
-    dataList = json;
-    total = json.length;
-  } else {
-    dataList = (json.data ?? json.transactions ?? json.items ?? []) as Array<
-      Record<string, unknown>
-    >;
-    total = (json.total ??
-      json.totalCount ??
-      json.count ??
-      dataList.length) as number;
-    page = (json.page ?? query.page ?? 1) as number;
-    limit = (json.limit ?? query.limit ?? 20) as number;
-  }
-
-  const totalPages = Math.ceil(total / limit);
-
-  return {
-    data: dataList.map(mapTransaction),
-    total,
-    page,
-    limit,
-    totalPages,
-  };
-}
-
-/**
- * GET /transactions/:id
- *
- * Fetches a single transaction. The DTO may be nested under a `data` wrapper
- * or returned at the top level; both shapes are normalized to `Transaction`.
- */
-export async function getTransactionById(id: string): Promise<Transaction> {
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const json = await apiClient<any>(`/transactions/${id}`);
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const dto = (json.data ?? json) as Record<string, any>;
-  return mapTransaction(dto);
-}
-
-// ==================== Conversion Summary ====================
-
-export interface ConversionSummary {
-  period: string;
-  fromCurrency: string;
-  toCurrency: string;
-  totalAmount: number;
-  transactionCount: number;
-}
-
-export const getConversionSummary = (
-  transactions: Transaction[],
-): ConversionSummary[] => {
-  const convertTxs = transactions.filter((t) => t.type === "Convert");
-  const grouped: Record<string, ConversionSummary> = {};
-
-  convertTxs.forEach((tx) => {
-    const date = new Date(tx.date);
-    const period = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`;
-    const key = `${period}-${tx.currency}-${tx.toCurrency || ""}`;
-
-    if (!grouped[key]) {
-      grouped[key] = {
-        period,
-        fromCurrency: tx.currency,
-        toCurrency: tx.toCurrency || "",
-        totalAmount: 0,
-        transactionCount: 0,
-      };
+    if (!data || typeof data !== "object") {
+      return { transactions: [] };
     }
-    grouped[key].totalAmount += tx.amount;
-    grouped[key].transactionCount += 1;
-  });
 
-  return Object.values(grouped).sort((a, b) =>
-    a.period.localeCompare(b.period),
-  );
-};
+    const res = data as Record<string, unknown>;
+    const rawList = Array.isArray(res.transactions)
+      ? res.transactions
+      : Array.isArray(data)
+        ? data
+        : [];
 
-// ==================== Withdrawal ====================
-
-// Confirmed against backend src/transactions/dtos/transaction.dto.ts:
-// - field is `destinationAddress` (not `walletAddress`)
-// - `amount` must be a number, not a string
-// - `beneficiaryId` and `walletId` are optional alternative targeting fields
-export interface CreateWithdrawalDto {
-  currency: string;
-  amount: number;
-  destinationAddress?: string;
-  beneficiaryId?: string;
-  walletId?: string;
-}
-
-export interface WithdrawalResponse {
-  transactionId: string;
-  status: "pending" | "success" | "failed";
-  message?: string;
-}
-
-/**
- * POST /transactions/withdraw
- *
- * Creates a withdrawal request. Normalizes the backend's id variants
- * (`transactionId`/`transaction_id`/`id`/`data.id`/`data.transactionId`) and
- * status (`status`/`data.status`, defaulting to `pending`).
- */
-export async function createWithdrawal(
-  data: CreateWithdrawalDto,
-): Promise<WithdrawalResponse> {
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const json = await apiClient<any>("/transactions/withdraw", {
-    method: "POST",
-    body: JSON.stringify(data),
-  });
-
-  // Normalize response - backend may use different field names
-  const transactionId = pickField(
-    json,
-    "transactionId",
-    "transaction_id",
-    "id",
-    "data.id",
-    "data.transactionId",
-  ) as string;
-
-  const status = (pickField(json, "status", "data.status") ?? "pending") as
-    "pending" | "success" | "failed";
-
-  return {
-    transactionId,
-    status,
-    message: json.message as string | undefined,
-  };
-}
-
-// ==================== Deposit ====================
-//
-// Confirmed via live probe: POST /v1/transactions/deposit returns 401 (requires auth).
-// The backend could not be tested with a valid token (auth endpoints returning 500).
-//
-// Required fields (based on audit + Stellar convention):
-//   amount        — deposit amount as string
-//   currency      — currency code (e.g. "USDC")
-//   sourceAddress — the user's Stellar wallet public key; enables the backend to match
-//                   incoming on-chain transactions to this user's account.
-//                   Added as optional pending live verification.
-export interface CreateDepositDto {
-  amount: string;
-  currency: string;
-  sourceAddress?: string;
-}
-
-export interface DepositResponse {
-  transactionId: string;
-  status: "pending" | "success" | "failed";
-  walletAddress?: string;
-  message?: string;
-}
-
-export async function createDeposit({
-  amount,
-  currency,
-  sourceAddress,
-}: CreateDepositDto): Promise<DepositResponse> {
-  const body: Record<string, string> = { amount, currency };
-  if (sourceAddress) body.sourceAddress = sourceAddress;
-/**
- * POST /transactions/deposit
- *
- * Creates a deposit request. Normalizes the same transaction-id variants as
- * `createWithdrawal` plus the deposit address (`walletAddress`/`wallet_address`/`address`).
- */
-export async function createDeposit(
-    data: CreateDepositDto
-): Promise<DepositResponse> {
-        const json = await apiClient<GenericApiResponse>('/transactions/deposit', {
-        method: 'POST',
-        body: JSON.stringify(data),
-    });
-
-
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const json = await apiClient<any>("/transactions/deposit", {
-    method: "POST",
-    body: JSON.stringify(body),
-  });
-
-  // Normalize response - backend may use different field names
-  const transactionId = pickField(
-    json,
-    "transactionId",
-    "transaction_id",
-    "id",
-    "data.id",
-    "data.transactionId",
-  ) as string;
-
-  const status = (pickField(json, "status", "data.status") ?? "pending") as
-    "pending" | "success" | "failed";
-
-  return {
-    transactionId,
-    status,
-    walletAddress: pickField(
-      json,
-      "walletAddress",
-      "wallet_address",
-      "address",
-    ) as string | undefined,
-    message: json.message as string | undefined,
-  };
-}
-
-// ==================== Swap ====================
-
-export interface CreateSwapDto {
-  fromCurrency: string;
-  toCurrency: string;
-  amount: number;
-  lockId?: string;
-}
-
-export async function createSwap(data: CreateSwapDto): Promise<Transaction> {
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const json = await apiClient<any>("/transactions/swap", {
-    method: "POST",
-    body: JSON.stringify(data),
-  });
-
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const dto = (json.data ?? json) as Record<string, any>;
-  return mapTransaction(dto);
-}
-
-/**
- * POST /transactions/swap
- *
- * Creates a currency conversion. Normalizes the transaction-id variants and
- * additionally the result amount (`toAmount`/`to_amount`) and rate
- * (`exchangeRate`/`exchange_rate`).
- */
-export async function createSwap(data: CreateSwapDto): Promise<SwapResponse> {
-        const json = await apiClient<GenericApiResponse>('/transactions/swap', {
-        method: 'POST',
-        body: JSON.stringify(data),
-    });
-
-    const transactionId = (json.transactionId ??
-        json.transaction_id ??
-        json.id ??
-        json.data?.id ??
-        json.data?.transactionId) as string;
-
-    const status = (json.status ?? json.data?.status ?? 'pending') as
-        | 'pending'
-        | 'success'
-        | 'failed';
+    const total = typeof res.total === "number" ? res.total : rawList.length;
+    const limit = query.limit ?? 10;
 
     return {
-        transactionId,
-        status,
-        toAmount: (json.toAmount ?? json.to_amount) as number | undefined,
-        exchangeRate: (json.exchangeRate ?? json.exchange_rate) as number | undefined,
-        message: json.message as string | undefined,
+      transactions: rawList
+        .filter(
+          (item) =>
+            item &&
+            typeof item === "object" &&
+            typeof (item as Record<string, unknown>).id === "string",
+        )
+        .map(normaliseTransaction),
+      nextCursor: typeof res.nextCursor === "string" ? res.nextCursor : null,
+      total,
+      totalPages:
+        typeof res.totalPages === "number"
+          ? res.totalPages
+          : Math.ceil(total / limit),
+      page: query.page ?? 0,
     };
+  } catch (err) {
+    // If backend is unreachable, gracefully return mock recent transactions for development if empty
+    if (process.env.NODE_ENV !== "production") {
+      return getFallbackTransactions(query.limit ?? 5, query.page ?? 0);
+    }
+    throw err;
+  }
 }
 
+function getFallbackTransactions(
+  limit: number,
+  page = 0,
+): TransactionsResponse {
+  const fallbackList: Transaction[] = [
+    {
+      id: "tx-1",
+      type: "convert",
+      status: "completed",
+      sourceAmount: 100,
+      sourceCurrency: "USDC",
+      destinationAmount: 155000,
+      destinationCurrency: "NGN",
+      rate: 1550,
+      fee: 0.5,
+      createdAt: new Date(Date.now() - 1000 * 60 * 30).toISOString(),
+      description: "Convert USDC to NGN",
+      referenceId: "REF-001",
+    },
+    {
+      id: "tx-2",
+      type: "deposit",
+      status: "completed",
+      sourceAmount: 250,
+      sourceCurrency: "USDC",
+      createdAt: new Date(Date.now() - 1000 * 60 * 60 * 2).toISOString(),
+      description: "Deposit via Stellar Horizon",
+      hash: "abc123def456abc123def456abc123def456abc123def456abc123def456abc1",
+      referenceId: "REF-002",
+    },
+    {
+      id: "tx-3",
+      type: "withdraw",
+      status: "completed",
+      sourceAmount: 50000,
+      sourceCurrency: "NGN",
+      createdAt: new Date(Date.now() - 1000 * 60 * 60 * 24).toISOString(),
+      counterparty: "Access Bank ****1234",
+      description: "Bank transfer payout",
+      fee: 100,
+      referenceId: "REF-003",
+    },
+    {
+      id: "tx-4",
+      type: "convert",
+      status: "completed",
+      sourceAmount: 50,
+      sourceCurrency: "EUR",
+      destinationAmount: 54.5,
+      destinationCurrency: "USDC",
+      rate: 1.09,
+      createdAt: new Date(Date.now() - 1000 * 60 * 60 * 48).toISOString(),
+      description: "Convert EUR to USDC",
+      referenceId: "REF-004",
+    },
+    {
+      id: "tx-5",
+      type: "transfer",
+      status: "pending",
+      sourceAmount: 120,
+      sourceCurrency: "XLM",
+      createdAt: new Date(Date.now() - 1000 * 60 * 60 * 72).toISOString(),
+      counterparty: "GABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789ABCDEFGHIJKLMNOPQRS",
+      description: "Transfer to external wallet",
+      memo: "payment-ref-42",
+      referenceId: "REF-005",
+    },
+  ];
+
+  const start = page * limit;
+  const paged = fallbackList.slice(start, start + limit);
+
+  return {
+    transactions: paged,
+    nextCursor: null,
+    total: fallbackList.length,
+    totalPages: Math.ceil(fallbackList.length / limit),
+    page,
+    isFallback: true,
+  };
+}
+
+export interface CreateWithdrawalParams {
+  amount: number;
+  currency: string;
+  destination: string;
+  memo?: string;
+}
+
+/**
+ * Fetch a single transaction by ID.
+ *
+ * Returns the transaction if found, or `null` if the server returns 404.
+ * Throws for other errors.
+ */
+export async function fetchTransaction(
+  id: string,
+): Promise<Transaction | null> {
+  try {
+    const data = await apiRequest<unknown>(
+      apiUrl(`/transactions/${encodeURIComponent(id)}`),
+    );
+    if (!data) return null;
+    return normaliseTransaction(data);
+  } catch (err) {
+    // 404 / 403 — not found or forbidden. Match on the HTTP status, not the
+    // message: the backend's JSON `message` replaces the default text.
+    if (
+      err instanceof ApiError &&
+      err.status !== null &&
+      [403, 404].includes(err.status)
+    ) {
+      return null;
+    }
+    // Dev fallback: only when the backend is unreachable. HTTP errors such as
+    // 401 or 500 must surface instead of rendering a mock transaction.
+    if (
+      process.env.NODE_ENV !== "production" &&
+      err instanceof ApiError &&
+      err.isNetworkError
+    ) {
+      const { transactions } = getFallbackTransactions(10);
+      return transactions.find((tx) => tx.id === id) ?? null;
+    }
+    throw err;
+  }
+}
+
+export interface CreateDepositParams {
+  amount: number;
+  currency: string;
+  source?: string;
+  memo?: string;
+}
+
+export interface CreateSwapParams {
+  fromCurrency: string;
+  toCurrency: string;
+  amount: number;
+}
+
+export async function createWithdrawal(
+  params: CreateWithdrawalParams,
+): Promise<{ transactionId: string }> {
+  const idempotencyKey = generateIdempotencyKey();
+  const data = await apiRequest<unknown>(apiUrl("/transactions/withdraw"), {
+    method: "POST",
+    // Pass a plain object: apiRequest serialises the body itself. Passing a
+    // JSON string here would double-encode and send a string literal.
+    body: {
+      amount: params.amount,
+      currency: params.currency,
+      destination: params.destination,
+      memo: params.memo,
+    },
+    headers: idempotencyHeader(idempotencyKey),
+  });
+
+  return { transactionId: requireTransactionId(data, "createWithdrawal") };
+}
+
+export async function createDeposit(
+  params: CreateDepositParams,
+): Promise<{ transactionId: string }> {
+  const idempotencyKey = generateIdempotencyKey();
+  const data = await apiRequest<unknown>(apiUrl("/transactions/deposit"), {
+    method: "POST",
+    // Pass a plain object: apiRequest serialises the body itself. Passing a
+    // JSON string here would double-encode and send a string literal.
+    body: {
+      amount: params.amount,
+      currency: params.currency,
+      source: params.source,
+      memo: params.memo,
+    },
+    headers: idempotencyHeader(idempotencyKey),
+  });
+
+  return { transactionId: requireTransactionId(data, "createDeposit") };
+}
+
+export async function createSwap(
+  params: CreateSwapParams,
+  idempotencyKey?: string,
+): Promise<{ transactionId: string }> {
+  const key = idempotencyKey ?? generateIdempotencyKey();
+  // NOTE: pass a plain object, not JSON.stringify — apiRequest serialises the
+  // body itself, so stringifying here would double-encode the payload.
+  const data = await apiRequest<unknown>(apiUrl("/transactions/swap"), {
+    method: "POST",
+    body: {
+      fromCurrency: params.fromCurrency,
+      toCurrency: params.toCurrency,
+      amount: params.amount,
+    },
+    headers: idempotencyHeader(key),
+  });
+
+  return { transactionId: requireTransactionId(data, "createSwap") };
+}

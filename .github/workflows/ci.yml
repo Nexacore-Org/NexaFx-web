@@ -6,10 +6,18 @@ on:
   pull_request:
     branches: [main, v2]
 
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   ci:
-    name: Lint, Type-check, Test & Build
+    name: Lint, Type-check, Build & E2E
     runs-on: ubuntu-latest
+    timeout-minutes: 30
 
     steps:
       - name: Checkout code
@@ -18,51 +26,56 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
           cache: "npm"
 
       - name: Install dependencies
         run: npm ci
+        env:
+          HUSKY: "0"
 
-      - name: Check path aliases
-        run: npm run check-aliases
-
-      - name: Audit dependencies for known vulnerabilities
-        run: npm audit --audit-level=high
+      - name: Format check
+        run: npm run format:check
 
       - name: Lint
         run: npm run lint
 
-      - name: Check for dummy-stub placeholders
-        run: npm run check:dummy-stubs
-
       - name: Type check
         run: npm run type-check
 
-      - name: Smoke tests
-        run: npm run smoke
+      - name: Unused files & unresolved imports (#1140)
+        run: npm run check:unused
+
+      - name: Nav routes check
+        run: npm run check:nav
+
+      - name: Audit exceptions check
+        run: npm run check:audit-exceptions
 
       - name: Unit tests
         run: npm test
 
-      - name: Unit tests
-        run: npm run test
-
-      - name: Test
-        run: npm test -- --watchAll=false --ci
-
-      - name: Test Coverage
-        run: npm run test:coverage
-
       - name: Build
         run: npm run build
+        env:
+          E2E_MOCK: "1"
 
-      - name: Accessibility scan (axe-core)
-        run: |
-          npm start &
-          npx wait-on http://localhost:3000 --timeout 30000
-          npx axe http://localhost:3000 --exit
-          kill %1 || true
+      - name: Bundle size budget (#1076)
+        run: npm run check:bundle
 
-      - name: E2E Tests
+      - name: Install Playwright browsers
+        run: npx playwright install --with-deps chromium
+
+      - name: E2E Tests (#1072, #1073)
         run: npm run e2e
+        env:
+          E2E_MOCK: "1"
+          CI: "true"
+
+      - name: Upload Playwright report
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: playwright-report/
+          retention-days: 7

@@ -1,37 +1,38 @@
-import * as React from "react";
-import { cva, type VariantProps } from "class-variance-authority";
-import { cn } from "@/lib/utils";
+"use client";
 
-const spinnerVariants = cva(
-  "animate-spin rounded-full border-current border-t-transparent",
-  {
-    variants: {
-      size: {
-        sm: "h-4 w-4 border-2",
-        md: "h-6 w-6 border-2",
-        lg: "h-8 w-8 border-4",
-      },
-    },
-    defaultVariants: {
-      size: "md",
-    },
-  },
-);
+import { usePrefersReducedMotion } from "@/hooks/use-prefers-reduced-motion";
 
-function Spinner({
-  className,
-  size,
-  ...props
-}: React.ComponentProps<"div"> & VariantProps<typeof spinnerVariants>) {
+const sizeMap = {
+  sm: "12px",
+  md: "20px",
+  lg: "32px",
+} as const;
+
+export function Spinner({
+  size = "md",
+  label = "Loading",
+}: {
+  size?: keyof typeof sizeMap;
+  label?: string;
+}) {
+  const reducedMotion = usePrefersReducedMotion();
+  const dimension = sizeMap[size];
+
   return (
-    <div
+    <span
       role="status"
-      aria-label="Loading"
-      data-slot="spinner"
-      className={cn(spinnerVariants({ size }), className)}
-      {...props}
+      aria-label={label}
+      style={{
+        display: "inline-block",
+        width: dimension,
+        height: dimension,
+        border: "3px solid #e5e7eb",
+        borderTopColor: "#3b82f6",
+        borderRadius: "50%",
+        animation: reducedMotion
+          ? undefined
+          : "spinner-spin 1s linear infinite",
+      }}
     />
   );
 }
-
-export { Spinner };

@@ -1,7 +1,10 @@
-"use client";
+import SystemHealth from "@/components/admin/system-health";
 
-import { SystemHealthDashboard } from "@/components/admin/SystemHealthDashboard";
-
-export default function SystemHealthPage() {
-  return <SystemHealthDashboard />;
+export default function AdminSystemHealthPage() {
+  return (
+    <div className="space-y-6">
+      <h1 className="text-2xl font-semibold">System health</h1>
+      <SystemHealth />
+    </div>
+  );
 }

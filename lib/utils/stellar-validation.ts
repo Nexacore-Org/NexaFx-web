@@ -1,41 +1,68 @@
-import { StrKey } from "@stellar/stellar-sdk";
+/**
+ * Stellar address validation helpers.
+ *
+ * Thin wrappers around `lib/stellar.ts` so consumers can import from
+ * `@/lib/utils/stellar-validation` without depending on the full module.
+ */
 
-export interface AddressValidationResult {
+import { isValidStellarAddress as checkStellarAddress } from "@/lib/stellar";
+
+export interface StellarAddressValidation {
   valid: boolean;
   error?: string;
-  networkType?: "mainnet" | "testnet";
 }
 
-const KNOWN_EXCHANGE_ADDRESSES = new Set<string>([
-  "GBZ6YQXB7XKZPXPSGQQXPSY3WJZ3A3V2J5Y7TWKQFQFSTELLARMEMO",
-]);
-
-export const validateStellarAddress = (address: string): AddressValidationResult => {
-  const normalized = address.trim();
-
-  if (!normalized) {
-    return { valid: false, error: "Wallet address is required" };
+/**
+ * Validates a Stellar address and maps the low-level `reason` to the
+ * `{ valid, error }` shape expected by `stellar-uri.ts` and the
+ * beneficiaries schema.
+ */
+export function validateStellarAddress(
+  address: string | null | undefined,
+): StellarAddressValidation {
+  if (!address) {
+    return { valid: false, error: "Stellar address is required" };
   }
 
-  if (!normalized.startsWith("G")) {
-    return { valid: false, error: "Stellar wallet addresses must start with G" };
-  }
+  const result = checkStellarAddress(address);
+  if (result.valid) return { valid: true };
 
-  if (normalized.length !== 56) {
-    return { valid: false, error: "Stellar wallet addresses must be exactly 56 characters" };
-  }
+  return {
+    valid: false,
+    error: result.reason ?? "Invalid Stellar address",
+  };
+}
 
-  if (!/^[A-Z2-7]+$/.test(normalized)) {
-    return { valid: false, error: "Stellar wallet addresses must be valid base32 text" };
-  }
+/**
+ * Returns true when the given value is a valid Stellar address.
+ */
+export function isValidStellarAddress(
+  address: string | null | undefined,
+): boolean {
+  return validateStellarAddress(address).valid;
+}
 
-  if (!StrKey.isValidEd25519PublicKey(normalized)) {
-    return { valid: false, error: "Enter a valid Stellar public wallet address" };
-  }
+/**
+ * Returns true when a memo is required for the given destination address.
+ *
+ * There is no authoritative, documented list of exchange custody addresses in
+ * this repository, so this conservatively returns false instead of guessing.
+ * Exchanges that require memos are expected to show that requirement in the
+ * payment URI / QR itself once an integration supplies the list.
+ */
+export function requiresMemo(
+  address: string | null | undefined,
+): boolean {
+  if (!address) return false;
+  return false;
+}
 
-  return { valid: true, networkType: "mainnet" };
-};
-
-export const requiresMemo = (address: string): boolean => {
-  return KNOWN_EXCHANGE_ADDRESSES.has(address.trim());
-};
+/**
+ * Returns true when a memo is required for the given destination address.
+ */
+export function addressRequiresMemo(
+  address: string | null | undefined,
+): boolean {
+  if (!address) return false;
+  return requiresMemo(address);
+}

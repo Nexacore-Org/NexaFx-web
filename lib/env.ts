@@ -1,0 +1,47 @@
+/**
+ * Typed, validated access to public environment variables.
+ *
+ * All values are read at module initialisation time so missing variables
+ * fail fast rather than producing silent `undefined` bugs at runtime.
+ */
+
+function requireEnv(
+  name: string,
+  value: string | undefined,
+  fallback?: string,
+): string {
+  if (value) return value;
+  if (fallback !== undefined) return fallback;
+  throw new Error(`Missing required environment variable: ${name}`);
+}
+
+/** Base URL of the NexaFx backend API (no trailing slash). */
+export const API_URL = requireEnv(
+  "NEXT_PUBLIC_API_URL",
+  process.env.NEXT_PUBLIC_API_URL,
+  "https://nexafx-backend.onrender.com/v1",
+);
+
+/**
+ * Stellar Horizon base URL. Defaults to the public mainnet endpoint.
+ * Set to https://horizon-testnet.stellar.org for testnet environments.
+ */
+export const HORIZON_URL = requireEnv(
+  "NEXT_PUBLIC_HORIZON_URL",
+  process.env.NEXT_PUBLIC_HORIZON_URL,
+  "https://horizon.stellar.org",
+);
+
+/**
+ * Optional MoonPay publishable API key for the card on-ramp widget.
+ *
+ * When unset, the "Buy with card" option renders disabled with an explanation
+ * rather than failing silently. Safe to expose to the browser (publishable key).
+ */
+export const MOONPAY_API_KEY =
+  process.env.NEXT_PUBLIC_MOONPAY_API_KEY || undefined;
+
+/** Public OTP attempt limit used by the client-side attempt limiter. */
+export const OTP_MAX_ATTEMPTS = Number(
+  process.env.NEXT_PUBLIC_OTP_MAX_ATTEMPTS ?? "5",
+);
