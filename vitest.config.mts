@@ -6,8 +6,8 @@ export default defineConfig({
   resolve: { alias: { "@": path.resolve(__dirname) } },
   test: {
     environment: "jsdom",
-    setupFiles: ["./vitest.setup.ts"],
-    include: ["**/*.test.{ts,tsx}"],
+    setupFiles: ["./vitest.setup.ts", "./vitest.timers.setup.ts"],
+    include: ["**/*.test.{ts,tsx}", "__tests__/**/*.vitest.mjs"],
     exclude: ["node_modules/**", ".next/**"],
   },
 });
