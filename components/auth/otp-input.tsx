@@ -10,31 +10,57 @@ import {
   type KeyboardEvent,
 } from "react";
 
-interface OTPInputProps {
-  maxDigits?: number;
-  onSubmit?: (code: string) => void;
+export interface OTPInputProps {
+  /** Current OTP value as a digit string. */
+  value: string;
+  /** Called with the updated digit string whenever a cell changes. */
+  onChange: (value: string) => void;
+  /** Number of digit cells. Defaults to 6. */
+  length?: number;
+  disabled?: boolean;
+  /** Called once all cells contain a digit. */
+  onComplete?: (code: string) => void;
+  /** Validation error to announce beneath the inputs. */
+  error?: string;
   onResend?: () => void;
   cooldownSeconds?: number;
-  disabled?: boolean;
+}
+
+function toDigits(value: string, length: number): string[] {
+  const chars = value.replace(/\D/g, "").split("");
+  return Array.from({ length }, (_, index) => chars[index] ?? "");
 }
 
 export const OTPInput = forwardRef<HTMLDivElement, OTPInputProps>(
   function OTPInput(
     {
-      maxDigits = 6,
-      onSubmit,
+      value,
+      onChange,
+      length = 6,
+      disabled = false,
+      onComplete,
+      error,
       onResend,
       cooldownSeconds = 30,
-      disabled = false,
     },
     ref,
   ) {
     const [digits, setDigits] = useState<string[]>(() =>
-      Array(maxDigits).fill(""),
+      toDigits(value, length),
     );
+    const [previousValue, setPreviousValue] = useState(value);
     const [secondsLeft, setSecondsLeft] = useState(0);
     const [announcement, setAnnouncement] = useState("");
     const inputsRef = useRef<Array<HTMLInputElement | null>>([]);
+
+    // Keep local cell positions (including gaps while editing) in sync with
+    // controlled value changes from the parent, such as a reset after resend.
+    if (value !== previousValue) {
+      setPreviousValue(value);
+      if (value !== digits.join("")) {
+        setDigits(toDigits(value, length));
+      }
+    }
 
     useEffect(() => {
       if (secondsLeft <= 0) return;
@@ -49,15 +75,16 @@ export const OTPInput = forwardRef<HTMLDivElement, OTPInputProps>(
     }, [secondsLeft]);
 
     const focusInput = (index: number) => {
-      const clamped = Math.max(0, Math.min(index, maxDigits - 1));
+      const clamped = Math.max(0, Math.min(index, length - 1));
       inputsRef.current[clamped]?.focus();
     };
 
     const commit = (next: string[]) => {
       setDigits(next);
       const code = next.join("");
-      if (code.length === maxDigits && !next.includes("")) {
-        onSubmit?.(code);
+      onChange(code);
+      if (next.every((digit) => digit.length === 1)) {
+        onComplete?.(code);
       }
     };
 
@@ -67,7 +94,7 @@ export const OTPInput = forwardRef<HTMLDivElement, OTPInputProps>(
       const next = [...digits];
       let cursor = startIndex;
       for (const char of chars) {
-        if (cursor >= maxDigits) break;
+        if (cursor >= length) break;
         next[cursor] = char;
         cursor += 1;
       }
@@ -75,13 +102,16 @@ export const OTPInput = forwardRef<HTMLDivElement, OTPInputProps>(
       focusInput(cursor);
     };
 
-    const handleChange = (index: number, e: ChangeEvent<HTMLInputElement>) => {
-      const value = e.target.value;
-      if (value.length > 1) {
-        applyValue(value, index);
+    const handleChange = (
+      index: number,
+      e: ChangeEvent<HTMLInputElement>,
+    ) => {
+      const nextValue = e.target.value;
+      if (nextValue.length > 1) {
+        applyValue(nextValue, index);
         return;
       }
-      const char = value.replace(/\D/g, "");
+      const char = nextValue.replace(/\D/g, "");
       const next = [...digits];
       next[index] = char;
       commit(next);
@@ -105,7 +135,7 @@ export const OTPInput = forwardRef<HTMLDivElement, OTPInputProps>(
         }
       } else if (e.key === "ArrowLeft" && index > 0) {
         focusInput(index - 1);
-      } else if (e.key === "ArrowRight" && index < maxDigits - 1) {
+      } else if (e.key === "ArrowRight" && index < length - 1) {
         focusInput(index + 1);
       }
     };
@@ -139,29 +169,31 @@ export const OTPInput = forwardRef<HTMLDivElement, OTPInputProps>(
               type="text"
               inputMode="numeric"
               autoComplete={index === 0 ? "one-time-code" : "off"}
-              maxLength={maxDigits}
+              maxLength={1}
               value={digit}
               disabled={disabled}
               aria-label={`Digit ${index + 1}`}
+              aria-invalid={error ? true : undefined}
               onChange={(e) => handleChange(index, e)}
               onKeyDown={(e) => handleKeyDown(index, e)}
               onPaste={(e) => handlePaste(index, e)}
             />
           ))}
         </div>
+        {error && <p role="alert">{error}</p>}
         <div aria-live="polite" role="status">
           {announcement}
         </div>
-        {onResend && (
-          <button
-            type="button"
-            onClick={handleResend}
-            disabled={disabled || secondsLeft > 0}
-          >
-            {secondsLeft > 0 ? `Resend in ${secondsLeft}s` : "Resend code"}
-          </button>
-        )}
+        <button
+          type="button"
+          onClick={handleResend}
+          disabled={disabled || secondsLeft > 0}
+        >
+          {secondsLeft > 0 ? `Resend in ${secondsLeft}s` : "Resend code"}
+        </button>
       </div>
     );
   },
 );
+
+export const OtpInput = OTPInput;

@@ -9,7 +9,6 @@ import {
 import { ConvertReview } from "@/components/convert/convert-review";
 import { ConvertSuccess } from "@/components/convert/convert-success";
 import type { ConvertQuote } from "@/hooks/use-convert-quote";
-import type { Transaction } from "@/lib/api/transactions";
 
 type Step =
   | { name: "form" }
@@ -18,7 +17,7 @@ type Step =
       name: "success";
       values: ConvertValues;
       quote: ConvertQuote;
-      transaction: Transaction;
+      transactionId: string;
     };
 
 /**
@@ -53,12 +52,12 @@ export function ConvertFlow({
           values={step.values}
           quote={step.quote}
           onBack={() => setStep({ name: "form" })}
-          onSuccess={(transaction, quote) =>
+          onSuccess={(result, quote) =>
             setStep({
               name: "success",
               values: step.values,
               quote,
-              transaction,
+              transactionId: result.transactionId,
             })
           }
         />
@@ -67,7 +66,7 @@ export function ConvertFlow({
         <ConvertSuccess
           values={step.values}
           quote={step.quote}
-          transaction={step.transaction}
+          transaction={{ id: step.transactionId }}
           onReset={() => {
             setSeed({
               defaultValues: { from: step.values.from, to: step.values.to },

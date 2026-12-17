@@ -5,22 +5,26 @@ import {
   deleteSessionCookie,
 } from "@/app/api/auth/lib/session";
 
-const AUTH_API_URL = process.env.AUTH_API_URL;
 const REFRESH_TIMEOUT_MS = 10_000;
 
-export async function POST(request: Request) {
-  if (!AUTH_API_URL) {
+export async function POST() {
+  const authApiUrl = process.env.AUTH_API_URL?.trim().replace(/\/+$/, "");
+  if (!authApiUrl) {
     return NextResponse.json(
-      { error: "Auth backend not configured" },
-      { status: 500 },
+      {
+        code: "SERVICE_UNAVAILABLE",
+        error: "Auth backend not configured",
+      },
+      { status: 503 },
     );
   }
 
-  const sessionToken = cookies().get("session")?.value;
+  const store = await cookies();
+  const sessionToken = store.get("session")?.value;
 
   let res: Response;
   try {
-    res = await fetch(`${AUTH_API_URL}/auth/refresh`, {
+    res = await fetch(`${authApiUrl}/auth/refresh`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -32,7 +36,18 @@ export async function POST(request: Request) {
   } catch {
     // Network error or timeout: treat as refresh failure
     await deleteSessionCookie();
-    return NextResponse.json({ error: "Refresh failed" }, { status: 401 });
+    return NextResponse.json(
+      { code: "REFRESH_FAILED", error: "Refresh failed" },
+      { status: 401 },
+    );
+  }
+
+  if (res.status === 401) {
+    await deleteSessionCookie();
+    return NextResponse.json(
+      { code: "REFRESH_FAILED", error: "Refresh failed" },
+      { status: 401 },
+    );
   }
 
   if (res.ok) {
@@ -48,7 +63,10 @@ export async function POST(request: Request) {
       data.expiresIn <= 0
     ) {
       await deleteSessionCookie();
-      return NextResponse.json({ error: "Refresh failed" }, { status: 401 });
+      return NextResponse.json(
+        { code: "REFRESH_FAILED", error: "Refresh failed" },
+        { status: 401 },
+      );
     }
 
     // Refresh httpOnly cookie
@@ -62,7 +80,10 @@ export async function POST(request: Request) {
     return NextResponse.json({ user: data.user }, { status: 200 });
   }
 
-  // If refresh fails, sign out
-  await deleteSessionCookie();
-  return NextResponse.json({ error: "Refresh failed" }, { status: 401 });
+  // Upstream rejected the refresh for a reason other than 401; leave the
+  // existing session cookie intact and surface the upstream failure.
+  return NextResponse.json(
+    { code: "REFRESH_FAILED", error: "Refresh failed" },
+    { status: 502 },
+  );
 }
