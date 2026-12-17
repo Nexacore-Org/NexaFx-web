@@ -162,3 +162,84 @@ export async function getAdminTransaction(
     counterparty: t.counterparty ?? null,
   };
 }
+
+/* -------------------------------------------------------------------------- */
+/* Admin overview counts (#1410)                                              */
+/* -------------------------------------------------------------------------- */
+
+export type AdminOverviewMetricKey =
+  | "users"
+  | "transactionsToday"
+  | "openDisputes"
+  | "pendingKyc";
+
+/**
+ * A single overview count. `value` is `null` when the backend does not expose
+ * the endpoint (404/405/501) or returns no usable count: the UI then shows
+ * "unavailable" instead of inventing a number.
+ */
+export interface AdminOverviewMetric {
+  key: AdminOverviewMetricKey;
+  value: number | null;
+}
+
+const UNAVAILABLE_STATUSES = new Set([404, 405, 501]);
+
+/** Today's date (YYYY-MM-DD) in the platform's reporting time zone. */
+export function adminToday(now: Date = new Date()): string {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Africa/Lagos",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(now);
+}
+
+/** Reads a count from a list response: `total` wins, else the list length. */
+export function countFromResponse(data: unknown, listKey: string): number | null {
+  if (Array.isArray(data)) return data.length;
+  if (!data || typeof data !== "object") return null;
+  const record = data as Record<string, unknown>;
+  if (typeof record.total === "number" && Number.isFinite(record.total)) return record.total;
+  if (Array.isArray(record[listKey])) return (record[listKey] as unknown[]).length;
+  return null;
+}
+
+function overviewRequest(
+  key: AdminOverviewMetricKey,
+  now: Date,
+): { path: string; listKey: string; query: Record<string, string | number> } {
+  switch (key) {
+    case "users":
+      return { path: "/admin/users", listKey: "users", query: { page: 1, pageSize: 1 } };
+    case "transactionsToday": {
+      const today = adminToday(now);
+      return {
+        path: "/admin/transactions",
+        listKey: "transactions",
+        query: { page: 1, pageSize: 1, from: today, to: today },
+      };
+    }
+    case "openDisputes":
+      return { path: "/admin/disputes", listKey: "disputes", query: { status: "open" } };
+    case "pendingKyc":
+      return { path: "/admin/kyc", listKey: "submissions", query: { status: "pending" } };
+  }
+}
+
+export async function getAdminOverviewMetric(
+  key: AdminOverviewMetricKey,
+  now: Date = new Date(),
+): Promise<AdminOverviewMetric> {
+  const { path, listKey, query } = overviewRequest(key, now);
+  try {
+    const data = await apiRequest<unknown>(toApiBase(path), { query });
+    return { key, value: countFromResponse(data, listKey) };
+  } catch (err) {
+    const status = (err as { status?: number | null } | null)?.status;
+    if (typeof status === "number" && UNAVAILABLE_STATUSES.has(status)) {
+      return { key, value: null };
+    }
+    throw err;
+  }
+}
