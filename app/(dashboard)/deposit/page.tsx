@@ -9,6 +9,7 @@ import { CopyButton } from "@/components/ui/copy-button";
 import { DepositInfoCard } from "@/components/dashboard/deposit/deposit-info-card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { copyToClipboard } from "@/lib/utils/clipboard";
+import { MoonPayButton } from "@/components/deposit/moonpay-button";
 
 const QRCodeSVG = dynamic(
   () => import("qrcode.react").then((mod) => mod.QRCodeSVG),
@@ -205,6 +206,9 @@ export default function DepositPage() {
           </div>
         </div>
       </div>
+
+      {/* #1408: card on-ramp funds the same address; disabled with a reason when key/address is missing. */}
+      <MoonPayButton walletAddress={addressReady ? address : null} />
 
       <DepositInfoCard />
     </div>

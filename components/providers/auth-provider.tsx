@@ -26,7 +26,7 @@ type AuthContextValue = {
   user: User | null;
   status: SessionStatus;
   sessionExpired: boolean;
-  logout: () => Promise<void>;
+  logout: (options?: { redirectTo?: string }) => Promise<void>;
   dismissSessionExpired: () => void;
   refresh: () => Promise<void>;
   retry: () => Promise<void>;
@@ -90,7 +90,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     queryClient.clear();
   }, [queryClient]);
 
-  const logout = useCallback(async () => {
+  // #1398: callers such as account deletion can choose where to land.
+  const logout = useCallback(async (options?: { redirectTo?: string }) => {
     try {
       await fetch("/api/auth/logout", {
         method: "POST",
@@ -102,7 +103,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
     clearLocalSession();
     broadcastLogout();
-    router.replace("/login");
+    router.replace(options?.redirectTo ?? "/login");
   }, [clearLocalSession, router]);
 
   const dismissSessionExpired = useCallback(() => {
@@ -234,7 +235,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       <SessionExpiredDialog
         open={sessionExpired}
         onDismiss={dismissSessionExpired}
-        onSignedOut={logout}
+        onSignedOut={() => logout()}
       />
     </AuthContext.Provider>
   );

@@ -1,6 +1,16 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { getAdminTransaction } from "@/lib/api/admin";
+import { getAdminTransaction, type AdminTransaction } from "@/lib/api/admin";
+import { formatMoney } from "@/lib/currencies";
+import { explorerUrl } from "@/lib/api/horizon";
+import AdminDate from "@/components/admin/admin-date";
+import type { ReactNode } from "react";
+
+const PILL: Record<string, string> = {
+  completed: "bg-green-100 text-green-800",
+  pending: "bg-amber-100 text-amber-800",
+  failed: "bg-red-100 text-red-800",
+};
 
 export default async function AdminTransactionDetailPage({
   params,
@@ -17,14 +27,17 @@ export default async function AdminTransactionDetailPage({
   const back = new URLSearchParams(
     Object.entries(filters).filter((e): e is [string, string] => !!e[1]),
   ).toString();
-  const rows: [string, string][] = [
+  // #1396: the backend may include the on-chain hash.
+  const hash = (tx as AdminTransaction & { hash?: string }).hash;
+  const rows: [string, ReactNode][] = [
     ["Reference", tx.reference],
     ["Type", tx.type],
-    ["Amount", `${tx.amount} ${tx.currency}`],
-    ["Status", tx.status],
+    ["Amount", formatMoney(tx.amount, tx.currency)],
+    ["Status", <span key="s" className={`rounded-full px-2 py-0.5 text-xs font-medium capitalize ${PILL[tx.status] ?? "bg-zinc-100 text-zinc-800"}`}>{tx.status}</span>],
     ["Counterparty", tx.counterparty ?? "-"],
-    ["Created", tx.createdAt || "-"],
+    ["Created", <AdminDate key="c" value={tx.createdAt} withTime />],
     ["ID", tx.id],
+    ...(hash ? [["On-chain", <a key="h" href={explorerUrl(hash)} target="_blank" rel="noopener noreferrer" className="underline">View on Stellar Expert</a>] as [string, ReactNode]] : []),
   ];
 
   return (
