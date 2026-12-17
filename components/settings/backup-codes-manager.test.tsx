@@ -2,6 +2,15 @@ import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
+vi.mock("next-intl", async () => {
+  const en = (await import("../../messages/en.json")).default as Record<string, unknown>;
+  const t = (ns: string) => (key: string, values?: Record<string, unknown>) => {
+    const hit = `${ns}.${key}`.split(".").reduce<unknown>((node, part) => (node as Record<string, unknown> | undefined)?.[part], en);
+    return typeof hit === "string" ? hit.replace(/\{(\w+)\}/g, (_, k) => String(values?.[k] ?? "")) : key;
+  };
+  return { useTranslations: t, useLocale: () => "en" };
+});
+
 vi.mock("../../lib/api/two-factor", async (orig) => ({
   ...(await orig<typeof import("../../lib/api/two-factor")>()),
   fetchTwoFactorStatus: vi.fn(async () => ({ enabled: true, info: { enabledAt: "2026-10-01T00:00:00Z", backupCodesRemaining: 2 } })),
