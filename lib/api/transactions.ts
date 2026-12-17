@@ -437,8 +437,9 @@ export async function createDeposit(
 
 export async function createSwap(
   params: CreateSwapParams,
+  idempotencyKey?: string,
 ): Promise<{ transactionId: string }> {
-  const idempotencyKey = generateIdempotencyKey();
+  const key = idempotencyKey ?? generateIdempotencyKey();
   // NOTE: pass a plain object, not JSON.stringify — apiRequest serialises the
   // body itself, so stringifying here would double-encode the payload.
   const data = await apiRequest<unknown>(apiUrl("/transactions/swap"), {
@@ -448,7 +449,7 @@ export async function createSwap(
       toCurrency: params.toCurrency,
       amount: params.amount,
     },
-    headers: idempotencyHeader(idempotencyKey),
+    headers: idempotencyHeader(key),
   });
 
   return { transactionId: requireTransactionId(data, "createSwap") };

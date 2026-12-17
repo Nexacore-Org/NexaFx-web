@@ -41,6 +41,12 @@ const icons: Record<NavIconKey, (props: IconProps) => React.ReactElement> = {
       <path d="m11 21-4-4 4-4" />
     </Svg>
   ),
+  withdraw: (props) => (
+    <Svg {...props}>
+      <path d="M12 19V5" />
+      <path d="m5 12 7-7 7 7" />
+    </Svg>
+  ),
   transactions: (props) => (
     <Svg {...props}>
       <path d="M4 5h16v14H4z" />

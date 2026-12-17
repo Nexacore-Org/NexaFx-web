@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { isMockMode } from "@/app/api/auth/lib/mock-mode";
 import { getSessionCookie } from "@/app/api/auth/lib/session";
 import { getAuthApiUrl } from "@/lib/server-env";
 
@@ -14,6 +15,9 @@ const PROFILE_TIMEOUT_MS = 10_000;
 
 function isMockMode(): boolean {
   return process.env.E2E_MOCK === "1";
+  if (process.env.E2E_MOCK === "1") return true;
+  if (process.env.E2E_MOCK === "0") return false;
+  return process.env.NODE_ENV === "test";
 }
 
 function mockUserFromSession(session: string): ProfileUser {
@@ -47,6 +51,8 @@ export async function GET() {
   }
 
   const authApiUrl = getAuthApiUrl();
+  if (!process.env.AUTH_API_URL) {
+  const authApiUrl = process.env.AUTH_API_URL?.trim().replace(/\/+$/, "");
   if (!authApiUrl) {
     return NextResponse.json(
       { error: "Authentication service is not configured" },

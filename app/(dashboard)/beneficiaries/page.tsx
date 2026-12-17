@@ -2,17 +2,16 @@
 
 import { useState } from "react";
 import {
-  Plus,
-  Trash2,
-  Edit3,
-  X,
-  Check,
-  Users,
-  Search,
-  Copy,
-  ChevronDown,
-  ChevronUp,
-} from "lucide-react";
+  PlusIcon,
+  TrashIcon,
+  EditIcon,
+  XIcon,
+  UsersIcon,
+  SearchIcon,
+  CopyIcon,
+  ChevronDownIcon,
+  ChevronUpIcon,
+} from "@/components/ui/icons";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -165,13 +164,13 @@ export default function BeneficiariesPage() {
     return (
       <div className="max-w-2xl mx-auto p-6 space-y-6">
         <div className="flex items-center gap-3">
-          <Users className="size-6 text-muted-foreground" />
+          <UsersIcon className="size-6 text-muted-foreground" />
           <h1 className="text-2xl font-bold text-foreground">
             Saved Recipients
           </h1>
         </div>
         <div className="text-center py-16 text-muted-foreground">
-          <Users className="size-12 mx-auto mb-4 opacity-40" />
+          <UsersIcon className="size-12 mx-auto mb-4 opacity-40" />
           <p className="text-sm">
             Saved recipients are not yet available. Check back soon.
           </p>
@@ -192,7 +191,7 @@ export default function BeneficiariesPage() {
 
       <div className="flex items-center justify-between gap-4">
         <div className="flex items-center gap-3">
-          <Users className="size-6 text-muted-foreground" />
+          <UsersIcon className="size-6 text-muted-foreground" />
           <div>
             <h1 className="text-2xl font-bold text-foreground">
               Saved Recipients
@@ -206,7 +205,7 @@ export default function BeneficiariesPage() {
           onClick={handleOpenAdd}
           className="flex items-center gap-2 px-4 py-2 bg-primary text-primary-foreground rounded-xl text-sm font-semibold hover:bg-primary/90 transition-colors"
         >
-          <Plus className="size-4" />
+          <PlusIcon className="size-4" />
           Add
         </button>
       </div>
@@ -227,7 +226,7 @@ export default function BeneficiariesPage() {
               className="p-1 rounded-full hover:bg-muted transition-colors"
               aria-label="Close form"
             >
-              <X className="size-4" />
+              <XIcon className="size-4" />
             </button>
           </div>
 
@@ -311,7 +310,7 @@ export default function BeneficiariesPage() {
       {/* Search */}
       {beneficiaries.length > 0 && (
         <div className="relative">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-muted-foreground" />
+          <SearchIcon className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-muted-foreground" />
           <input
             value={query}
             onChange={(e) => setQuery(e.target.value)}
@@ -337,7 +336,7 @@ export default function BeneficiariesPage() {
         </div>
       ) : filtered.length === 0 ? (
         <div className="text-center py-16 text-muted-foreground">
-          <Users className="size-12 mx-auto mb-4 opacity-40" />
+          <UsersIcon className="size-12 mx-auto mb-4 opacity-40" />
           <p className="text-sm">
             {beneficiaries.length === 0
               ? "No saved recipients yet. Add one to get started."
@@ -378,21 +377,21 @@ export default function BeneficiariesPage() {
                       className="p-2 rounded-lg hover:bg-muted transition-colors"
                       aria-label="Copy address"
                     >
-                      <Copy className="size-4 text-muted-foreground" />
+                      <CopyIcon className="size-4 text-muted-foreground" />
                     </button>
                     <button
                       onClick={() => handleOpenEdit(b)}
                       className="p-2 rounded-lg hover:bg-muted transition-colors"
                       aria-label="Edit recipient"
                     >
-                      <Edit3 className="size-4 text-muted-foreground" />
+                      <EditIcon className="size-4 text-muted-foreground" />
                     </button>
                     <button
                       onClick={() => setDeletingId(b.id)}
                       className="p-2 rounded-lg hover:bg-muted transition-colors"
                       aria-label="Delete recipient"
                     >
-                      <Trash2 className="size-4 text-destructive" />
+                      <TrashIcon className="size-4 text-destructive" />
                     </button>
                     <button
                       onClick={() => setExpandedId(isExpanded ? null : b.id)}
@@ -400,9 +399,9 @@ export default function BeneficiariesPage() {
                       aria-label={isExpanded ? "Collapse" : "Expand"}
                     >
                       {isExpanded ? (
-                        <ChevronUp className="size-4 text-muted-foreground" />
+                        <ChevronUpIcon className="size-4 text-muted-foreground" />
                       ) : (
-                        <ChevronDown className="size-4 text-muted-foreground" />
+                        <ChevronDownIcon className="size-4 text-muted-foreground" />
                       )}
                     </button>
                   </div>
