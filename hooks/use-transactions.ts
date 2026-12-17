@@ -1,6 +1,8 @@
 "use client";
 
+import { useEffect } from "react";
 import {
+  keepPreviousData,
   useQuery,
   useQueryClient,
   type QueryClient,
@@ -13,11 +15,28 @@ import {
 import { queryKeys } from "@/lib/query-keys";
 
 export function useTransactions(query: TransactionsQuery = {}) {
-  return useQuery<TransactionsResponse, Error>({
+  const queryClient = useQueryClient();
+  const result = useQuery<TransactionsResponse, Error>({
     queryKey: [...queryKeys.transactions, query],
     queryFn: () => fetchTransactions(query),
     staleTime: 30_000,
+    // #1395: keep the current page on screen while the next one loads.
+    placeholderData: keepPreviousData,
   });
+
+  const nextCursor = result.isPlaceholderData ? undefined : result.data?.nextCursor;
+  useEffect(() => {
+    if (!nextCursor) return;
+    const nextQuery = { ...query, cursor: nextCursor };
+    void queryClient.prefetchQuery({
+      queryKey: [...queryKeys.transactions, nextQuery],
+      queryFn: () => fetchTransactions(nextQuery),
+      staleTime: 30_000,
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- query identity changes every render
+  }, [nextCursor, queryClient, JSON.stringify(query)]);
+
+  return result;
 }
 
 /**

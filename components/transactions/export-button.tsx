@@ -1,13 +1,12 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import {
   toCsv,
   generateCsvFilename,
   downloadCsv,
   type CsvColumn,
 } from "@/lib/csv";
-import { formatMoney } from "@/lib/money";
 import {
   fetchTransactions,
   type Transaction,
@@ -26,14 +25,14 @@ const CSV_COLUMNS: CsvColumn<Transaction>[] = [
   { header: "Status", value: (tx) => tx.status },
   {
     header: "Source Amount",
-    value: (tx) => formatMoney(tx.sourceAmount, tx.sourceCurrency),
+    value: (tx) => String(tx.sourceAmount),
   },
   { header: "Source Currency", value: (tx) => tx.sourceCurrency },
   {
     header: "Destination Amount",
     value: (tx) =>
       tx.destinationAmount !== undefined && tx.destinationCurrency
-        ? formatMoney(tx.destinationAmount, tx.destinationCurrency)
+        ? String(tx.destinationAmount)
         : "",
   },
   {
@@ -48,7 +47,7 @@ const CSV_COLUMNS: CsvColumn<Transaction>[] = [
     header: "Fee",
     value: (tx) =>
       tx.fee !== undefined
-        ? `${formatMoney(tx.fee, tx.sourceCurrency)} ${tx.sourceCurrency}`
+        ? String(tx.fee)
         : "",
   },
   { header: "Date", value: (tx) => tx.createdAt },
@@ -71,7 +70,8 @@ const EXPORT_CAP = 10_000;
 async function exportTransactions(
   query: Omit<TransactionsQuery, "cursor" | "limit">,
   onProgress: (count: number) => void,
-): Promise<Transaction[]> {
+  isCancelled: () => boolean = () => false,
+): Promise<{ rows: Transaction[]; truncated: boolean; cancelled: boolean }> {
   const all: Transaction[] = [];
   let cursor: string | undefined;
 
@@ -85,11 +85,15 @@ async function exportTransactions(
     all.push(...batch.transactions);
     onProgress(all.length);
 
-    if (!batch.nextCursor || batch.transactions.length === 0) break;
+    if (!batch.nextCursor || batch.transactions.length === 0) {
+      return { rows: all.slice(0, EXPORT_CAP), truncated: all.length > EXPORT_CAP, cancelled: false };
+    }
+    if (isCancelled()) return { rows: [], truncated: false, cancelled: true };
     cursor = batch.nextCursor;
   }
 
-  return all.slice(0, EXPORT_CAP);
+  // #1394: stopped at the cap while more rows exist.
+  return { rows: all.slice(0, EXPORT_CAP), truncated: true, cancelled: false };
 }
 
 // ---------------------------------------------------------------------------
@@ -109,16 +113,24 @@ export function ExportButton({
 }: ExportButtonProps) {
   const [exporting, setExporting] = useState(false);
   const [progress, setProgress] = useState(0);
+  const cancelRef = useRef(false);
 
   const handleExport = async () => {
     if (exporting) return;
     setExporting(true);
     setProgress(0);
+    cancelRef.current = false;
 
     try {
-      const transactions = await exportTransactions(query, (count) => {
-        setProgress(count);
-      });
+      const { rows: transactions, truncated, cancelled } = await exportTransactions(
+        query,
+        (count) => setProgress(count),
+        () => cancelRef.current,
+      );
+      if (cancelled) {
+        notify.info("Export cancelled.");
+        return;
+      }
 
       if (transactions.length === 0) {
         notify.info("No transactions found to export.");
@@ -134,6 +146,9 @@ export function ExportButton({
       notify.success(
         `Exported ${transactions.length} transaction${transactions.length !== 1 ? "s" : ""} to ${filename}`,
       );
+      if (truncated) {
+        notify.info(`Export stopped at the ${EXPORT_CAP.toLocaleString()}-row limit. Narrow the filters to export the rest.`);
+      }
     } catch (err) {
       notify.error(
         `Export failed: ${err instanceof Error ? err.message : "Unknown error"}`,
@@ -145,6 +160,12 @@ export function ExportButton({
   };
 
   return (
+    <>
+    {exporting && (
+      <button type="button" onClick={() => { cancelRef.current = true; }} className="mr-2 text-sm text-zinc-600 underline">
+        Cancel export
+      </button>
+    )}
     <button
       type="button"
       onClick={handleExport}
@@ -201,5 +222,6 @@ export function ExportButton({
         </>
       )}
     </button>
+    </>
   );
 }
