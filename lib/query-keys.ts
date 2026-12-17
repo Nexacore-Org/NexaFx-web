@@ -7,4 +7,6 @@ export const queryKeys = {
   notifications: ["notifications"],
   profile: ["profile"],
   schedules: ["schedules"],
+  alerts: ["alerts"],
+  alertRate: (pair: string) => ["alert-rate", pair],
 };
