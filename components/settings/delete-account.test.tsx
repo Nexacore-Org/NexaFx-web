@@ -3,6 +3,8 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: vi.fn() }) }));
+const auth = vi.hoisted(() => ({ logout: vi.fn(async () => {}) }));
+vi.mock("../providers/auth-provider", () => ({ useAuth: () => auth }));
 vi.mock("../../lib/api/user", async (orig) => {
   const real = await orig<typeof import("../../lib/api/user")>();
   return {
@@ -27,5 +29,7 @@ describe("DeleteAccount", () => {
     expect(confirm.disabled).toBe(false);
     fireEvent.click(confirm);
     expect(await screen.findByText("Withdraw your NGN balance first.")).toBeTruthy();
+    // #1398: a blocked delete must not end the session.
+    expect(auth.logout).not.toHaveBeenCalled();
   });
 });
