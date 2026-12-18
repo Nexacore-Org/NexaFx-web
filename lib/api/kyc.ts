@@ -39,6 +39,10 @@ export interface KycStatusResponse {
   rejectionReason: string | null;
   /** True when the API has published limits; the table is hidden if false. */
   limitsAvailable: boolean;
+  /** ISO-4217 currency code for tier limits (e.g. "NGN", "USD"), or null if omitted. */
+  currency: string | null;
+  /** ID of the user's current tier, or null if the API does not return one. */
+  currentTier: string | null;
   tiers: KycTier[];
   /** Null unless a verification method is currently required. */
   requiredMethod: "bvn" | "nin" | "document" | null;
@@ -63,11 +67,18 @@ function str(value: unknown): string | null {
   return typeof value === "string" && value.length > 0 ? value : null;
 }
 
+function currencyCode(value: unknown): string | null {
+  const raw = str(value)?.trim().toUpperCase();
+  return raw && /^[A-Z]{3}\$/.test(raw) ? raw : null;
+}
+
 export function normaliseKycStatus(raw: unknown): KycStatusResponse {
   const empty: KycStatusResponse = {
     status: "not_started",
     rejectionReason: null,
     limitsAvailable: false,
+    currency: null,
+    currentTier: null,
     tiers: [],
     requiredMethod: null,
   };
@@ -111,6 +122,11 @@ export function normaliseKycStatus(raw: unknown): KycStatusResponse {
     ? (requiredMethodRaw as KycStatusResponse["requiredMethod"])
     : null;
 
+  const currency = currencyCode(
+    data.currency ?? data.baseCurrency ?? data.base_currency ?? data.accountCurrency,
+  );
+  const currentTier = str(data.currentTier ?? data.current_tier ?? data.tier);
+
   return {
     status,
     rejectionReason:
@@ -118,6 +134,8 @@ export function normaliseKycStatus(raw: unknown): KycStatusResponse {
         ? str(data.rejectionReason ?? data.rejection_reason)
         : null,
     limitsAvailable: (data.limitsAvailable ?? data.limits_available) === true,
+    currency,
+    currentTier,
     tiers,
     requiredMethod,
   };
@@ -226,58 +244,4 @@ function mapIdentityError(err: unknown): never {
   }
 
   throw new IdentityVerificationError(
-    "unknown",
-    "We could not verify that number right now.",
-  );
-}
-
-/**
- * Upload one KYC document as multipart/form-data with progress reporting and
- * cancellation. Progress is null when the browser does not expose a readable
- * upload stream.
- */
-export async function uploadKycDocument({
-  kind,
-  file,
-  signal,
-  onProgress,
-}: KycDocumentUpload & { onProgress?: UploadProgress }): Promise<{
-  id: string;
-}> {
-  const base = process.env.NEXT_PUBLIC_API_URL?.replace(/\/$/, "") ?? "/api";
-
-  const form = new FormData();
-  form.append("kind", kind);
-  form.append("file", file);
-
-  const response = await fetch(`${base}/kyc/documents`, {
-    method: "POST",
-    body: form,
-    credentials: "include",
-    signal: signal ?? AbortSignal.timeout(60_000),
-  });
-
-  if (!response.ok) {
-    throw new ApiError({
-      status: response.status,
-      code: null,
-      message: "That file could not be uploaded.",
-      details: null,
-      isNetworkError: false,
-    });
-  }
-
-  const data = (await response.json()) as { id?: unknown };
-  onProgress?.(100);
-  return { id: typeof data.id === "string" ? data.id : "" };
-}
-
-export async function submitKycDocuments(input: {
-  documentIds: string[];
-}): Promise<KycStatusResponse> {
-  const data = await apiRequest<unknown>("/api/kyc/documents/submit", {
-    method: "POST",
-    body: input,
-  });
-  return normaliseKycStatus(data);
-}
+    "
