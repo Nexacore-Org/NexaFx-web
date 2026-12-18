@@ -71,15 +71,21 @@ const STATUS_ORDER: Record<string, number> = {
   failed: 2,
 };
 
+function compareDates(a: Transaction, b: Transaction): number {
+  return new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime();
+}
+
+function compareIds(a: Transaction, b: Transaction): number {
+  return a.id.localeCompare(b.id);
+}
+
 /**
  * Compare two transactions by the given sort field.
  *
- * Amount sorting notes:
- *  - Transactions in different currencies are NOT mixed. Within a sort pass we
- *    compare `sourceAmount` numerically. Cross-currency comparisons are
- *    intentionally undefined (secondary sort by date keeps them stable).
- *    This is documented here so future work can layer in converted values once
- *    exchange rates are available.
+ * The comparator defines a total order so sorting is independent of input
+ * order (and therefore transitive) even for mixed-currency lists:
+ *  - `amount`: currency code first, then amount within that currency.
+ *  - All fields fall back to date, then id, as deterministic tie-breakers.
  */
 function compareTransactions(
   a: Transaction,
@@ -87,21 +93,24 @@ function compareTransactions(
   field: SortField,
 ): number {
   switch (field) {
-    case "date":
-      return new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime();
+    case "date": {
+      return compareDates(a, b) || compareIds(a, b);
+    }
 
     case "amount": {
-      if (a.sourceCurrency === b.sourceCurrency) {
-        return compareAmounts(a.sourceAmount, b.sourceAmount);
-      }
-      // Different currencies: fall back to stable secondary sort by date.
-      return new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime();
+      const byCurrency = a.sourceCurrency.localeCompare(b.sourceCurrency);
+      if (byCurrency !== 0) return byCurrency;
+      return (
+        compareAmounts(a.sourceAmount, b.sourceAmount) ||
+        compareDates(a, b) ||
+        compareIds(a, b)
+      );
     }
 
     case "status": {
       const oa = STATUS_ORDER[a.status] ?? 99;
       const ob = STATUS_ORDER[b.status] ?? 99;
-      return oa - ob;
+      return oa - ob || compareDates(a, b) || compareIds(a, b);
     }
   }
 }
