@@ -88,9 +88,9 @@ export function normaliseKycStatus(raw: unknown): KycStatusResponse {
 
     // Limits are only rendered when the API actually sent numbers; nothing is
     // inferred or invented.
-    const perTransaction = num(tier.perTransaction);
-    const perDay = num(tier.perDay);
-    const perMonth = num(tier.perMonth);
+    const perTransaction = num(tier.perTransaction ?? tier.per_transaction);
+    const perDay = num(tier.perDay ?? tier.per_day);
+    const perMonth = num(tier.perMonth ?? tier.per_month);
     const hasAny = [perTransaction, perDay, perMonth].some(
       (v) => v !== undefined,
     );
@@ -104,16 +104,20 @@ export function normaliseKycStatus(raw: unknown): KycStatusResponse {
     ];
   });
 
+  const requiredMethodRaw = data.requiredMethod ?? data.required_method;
   const requiredMethod = ["bvn", "nin", "document"].includes(
-    data.requiredMethod as string,
+    requiredMethodRaw as string,
   )
-    ? (data.requiredMethod as KycStatusResponse["requiredMethod"])
+    ? (requiredMethodRaw as KycStatusResponse["requiredMethod"])
     : null;
 
   return {
     status,
-    rejectionReason: status === "rejected" ? str(data.rejectionReason) : null,
-    limitsAvailable: data.limitsAvailable === true,
+    rejectionReason:
+      status === "rejected"
+        ? str(data.rejectionReason ?? data.rejection_reason)
+        : null,
+    limitsAvailable: (data.limitsAvailable ?? data.limits_available) === true,
     tiers,
     requiredMethod,
   };
