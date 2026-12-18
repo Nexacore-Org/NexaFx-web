@@ -38,7 +38,7 @@
     "@hookform/resolvers": "^5.9.1",
     "@tanstack/react-query": "^5.104.3",
     "jspdf": "^4.2.1",
-    "next": "16.4.0",
+    "next": "16.6.0",
     "next-intl": "^4.14.9",
     "qrcode": "^1.5.4",
     "react": "19.3.0",
@@ -46,7 +46,7 @@
     "react-hook-form": "^7.90.0",
     "recharts": "^3.10.1",
     "server-only": "^0.0.1",
-    "zod": "^3.25.76"
+    "zod": "^4.0.0"
   },
   "devDependencies": {
     "@lhci/cli": "^0.14.0",
@@ -60,7 +60,7 @@
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "eslint": "^10",
-    "eslint-config-next": "16.4.0",
+    "eslint-config-next": "16.6.0",
     "eslint-config-prettier": "^10.1.8",
     "husky": "^9.1.7",
     "jsdom": "^29.1.1",
