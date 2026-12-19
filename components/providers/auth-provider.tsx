@@ -18,8 +18,6 @@ import {
 } from "@/types/user";
 import { configureApiClient } from "@/lib/api-client-refresh";
 import { broadcastLogout, subscribeToLogout } from "@/lib/auth-sync";
-import { setUnauthorizedHandler } from "@/lib/api-client";
-import { shouldSkipRefresh } from "@/lib/api-client-refresh";
 import { SessionExpiredDialog } from "@/components/auth/session-expired-dialog";
 
 type AuthContextValue = {
@@ -120,6 +118,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   }, []);
 
+  const handleAuthFailure = useCallback(() => {
+    setUser(null);
+    setStatus("unauthenticated");
+    setSessionExpired(true);
+  }, []);
+
   const applySessionResult = useCallback((result: SessionResult) => {
     if (result.kind === "authenticated") {
       setUser(result.user);
@@ -144,33 +148,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const retry = refresh;
 
-  // Route API client 401s through the single-flight refresh. When refresh is
-  // no longer possible, surface the re-authentication dialog instead of an
-  // unhandled error.
   useEffect(() => {
-    // Concurrent 401s share one refresh request.
-    let inFlight: Promise<boolean> | null = null;
-
-    setUnauthorizedHandler((path) => {
-      if (shouldSkipRefresh(path)) return Promise.resolve(false);
-      inFlight ??= refreshToken()
-        .then(
-          () => true,
-          () => {
-            setUser(null);
-            setStatus("unauthenticated");
-            setSessionExpired(true);
-            return false;
-          },
-        )
-        .finally(() => {
-          inFlight = null;
-        });
-      return inFlight;
+    configureApiClient({
+      onRefresh: refreshToken,
+      onAuthFailure: handleAuthFailure,
     });
 
-    return () => setUnauthorizedHandler(null);
-  }, [refreshToken]);
+    return () => configureApiClient(null);
+  }, [refreshToken, handleAuthFailure]);
 
   useEffect(() => {
     let cancelled = false;
