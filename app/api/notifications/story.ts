@@ -1,5 +1,3 @@
-import { NextResponse } from "next/server";
-
 export interface AppNotification {
   id: string;
   title: string;
@@ -8,7 +6,7 @@ export interface AppNotification {
   createdAt: string;
 }
 
-function seed(): AppNotification[] {
+export function getSeededNotifications(): AppNotification[] {
   const now = Date.now();
   const minutesAgo = (m: number) => new Date(now - m * 60_000).toISOString();
 
@@ -49,8 +47,4 @@ function seed(): AppNotification[] {
       createdAt: minutesAgo(2_880),
     },
   ];
-}
-
-export async function GET() {
-  return NextResponse.json({ notifications: seed() });
 }

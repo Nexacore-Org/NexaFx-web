@@ -246,12 +246,22 @@ export async function fetchTransactions(
       page: query.page ?? 0,
     };
   } catch (err) {
-    // If backend is unreachable, gracefully return mock recent transactions for development if empty
-    if (process.env.NODE_ENV !== "production") {
+    if (
+      isTransactionFallbackEnabled() &&
+      err instanceof ApiError &&
+      err.isNetworkError
+    ) {
       return getFallbackTransactions(query.limit ?? 5, query.page ?? 0);
     }
     throw err;
   }
+}
+
+function isTransactionFallbackEnabled(): boolean {
+  return (
+    process.env.NODE_ENV === "development" &&
+    process.env.NEXT_PUBLIC_API_MOCKING === "enabled"
+  );
 }
 
 function getFallbackTransactions(
@@ -387,7 +397,7 @@ export async function fetchTransaction(
     // Dev fallback: only when the backend is unreachable. HTTP errors such as
     // 401 or 500 must surface instead of rendering a mock transaction.
     if (
-      process.env.NODE_ENV !== "production" &&
+      isTransactionFallbackEnabled() &&
       err instanceof ApiError &&
       err.isNetworkError
     ) {
