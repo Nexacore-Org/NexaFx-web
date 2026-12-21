@@ -244,4 +244,188 @@ function mapIdentityError(err: unknown): never {
   }
 
   throw new IdentityVerificationError(
-    "
+    "unknown",
+    "We could not verify your identity at this time. Please try again.",
+  );
+}
+
+export interface UploadKycDocumentResult {
+  id: string;
+}
+
+export class KycUploadError extends Error {
+  code: string | null;
+  status: number | null;
+
+  constructor(
+    message: string,
+    opts?: { code?: string | null; status?: number | null },
+  ) {
+    super(message);
+    this.name = "KycUploadError";
+    this.code = opts?.code ?? null;
+    this.status = opts?.status ?? null;
+  }
+}
+
+function mapUploadError(status: number, body: unknown): KycUploadError {
+  const data =
+    body && typeof body === "object" ? (body as Record<string, unknown>) : null;
+  const code = typeof data?.code === "string" ? data.code : null;
+  const serverMessage =
+    typeof data?.message === "string"
+      ? data.message
+      : typeof data?.error === "string"
+        ? data.error
+        : null;
+
+  if (status === 413) {
+    return new KycUploadError(
+      serverMessage ?? "This file is too large to upload.",
+      { code: code ?? "FILE_TOO_LARGE", status },
+    );
+  }
+  if (status === 415 || code === "UNSUPPORTED_FILE_TYPE") {
+    return new KycUploadError(
+      serverMessage ?? "This file type is not supported.",
+      { code: code ?? "UNSUPPORTED_FILE_TYPE", status },
+    );
+  }
+  if (status === 400) {
+    return new KycUploadError(
+      serverMessage ?? "The upload request was invalid. Please check the file and try again.",
+      { code, status },
+    );
+  }
+  if (status === 401 || status === 403) {
+    return new KycUploadError(
+      serverMessage ?? "You are not authorized to upload this document.",
+      { code, status },
+    );
+  }
+  return new KycUploadError(
+    serverMessage ?? "We could not upload your document. Please try again.",
+    { code, status },
+  );
+}
+
+export interface UploadKycDocumentOptions extends KycDocumentUpload {
+  onProgress?: (percent: number) => void;
+  timeoutMs?: number;
+}
+
+/**
+ * Upload a KYC document to the same /api/kyc/* base as other KYC calls.
+ * Reports real upload progress when `onProgress` is provided. Combines the
+ * caller signal with a timeout so stalled uploads fail with a clear error.
+ */
+export async function uploadKycDocument({
+  kind,
+  file,
+  signal,
+  onProgress,
+  timeoutMs = 60000,
+}: UploadKycDocumentOptions): Promise<UploadKycDocumentResult> {
+  const formData = new FormData();
+  formData.append("file", file);
+  formData.append("kind", kind);
+
+  const timeoutSignal = AbortSignal.timeout(timeoutMs);
+  const combinedSignal = signal
+    ? AbortSignal.any([signal, timeoutSignal])
+    : timeoutSignal;
+
+  return await new Promise<UploadKycDocumentResult>((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open("POST", "/api/kyc/upload");
+    xhr.responseType = "text";
+
+    const onAbort = () => {
+      xhr.abort();
+    };
+    combinedSignal.addEventListener("abort", onAbort, { once: true });
+
+    xhr.upload.onprogress = (event) => {
+      if (!onProgress) return;
+      if (event.lengthComputable && event.total > 0) {
+        onProgress(Math.min(100, Math.round((event.loaded / event.total) * 100)));
+      }
+    };
+
+    xhr.onerror = () => {
+      combinedSignal.removeEventListener("abort", onAbort);
+      reject(
+        new KycUploadError(
+          "Network error while uploading. Please check your connection and try again.",
+          { code: "NETWORK_ERROR" },
+        ),
+      );
+    };
+
+    xhr.onabort = () => {
+      combinedSignal.removeEventListener("abort", onAbort);
+      if (signal?.aborted) {
+        reject(new KycUploadError("Upload was cancelled.", { code: "UPLOAD_CANCELLED" }));
+      } else {
+        reject(new KycUploadError("The upload timed out. Please try again.", { code: "UPLOAD_TIMEOUT" }));
+      }
+    };
+
+    xhr.onload = () => {
+      combinedSignal.removeEventListener("abort", onAbort);
+      const raw = xhr.responseText ?? "";
+      let body: unknown = null;
+      if (raw.length > 0) {
+        try {
+          body = JSON.parse(raw);
+        } catch {
+          body = raw;
+        }
+      }
+
+      if (xhr.status < 200 || xhr.status >= 300) {
+        reject(mapUploadError(xhr.status, body));
+        return;
+      }
+
+      const data =
+        body && typeof body === "object" ? (body as Record<string, unknown>) : null;
+      const id =
+        typeof data?.id === "string"
+          ? data.id
+          : typeof data?.documentId === "string"
+            ? data.documentId
+            : null;
+      if (!id) {
+        reject(
+          new KycUploadError(
+            "The server did not return a document ID. Please try again.",
+            { code: "MISSING_DOCUMENT_ID", status: xhr.status },
+          ),
+        );
+        return;
+      }
+
+      onProgress?.(100);
+      resolve({ id });
+    };
+
+    xhr.send(formData);
+  });
+}
+
+export async function submitKycDocuments(payload: {
+  documentIds: string[];
+}): Promise<KycStatusResponse> {
+  if (payload.documentIds.some((id) => !id)) {
+    throw new KycUploadError(
+      "A document upload is missing an ID. Please re-upload the documents.",
+      { code: "MISSING_DOCUMENT_ID" },
+    );
+  }
+  const data = await apiRequest<unknown>("/api/kyc/submit", {
+    method: "POST",
+    body: { documentIds: payload.documentIds },
+  });
+  return normaliseKycStatus(data);
+}

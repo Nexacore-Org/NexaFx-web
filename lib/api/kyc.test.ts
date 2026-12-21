@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("../api-client", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../api-client")>();
@@ -222,5 +222,118 @@ describe("KYC fetchers and identity error mapping", () => {
     expect(error).toBeInstanceOf(IdentityVerificationError);
     expect((error as Error).message).not.toContain("12345678901");
     expect(offersDocumentFallback(error)).toBe(false);
+  });
+});
+
+
+
+describe("uploadKycDocument", () => {
+  class MockXhr {
+    static last: MockXhr | null = null;
+    status = 200;
+    responseText = JSON.stringify({ id: "doc-1" });
+    upload = { onprogress: null as ((e: any) => void) | null };
+    onerror: (() => void) | null = null;
+    onabort: (() => void) | null = null;
+    onload: (() => void) | null = null;
+    opened: string[] = [];
+    sent: any = null;
+    aborted = false;
+
+    constructor() {
+      MockXhr.last = this;
+    }
+    open(_method: string, url: string) {
+      this.opened.push(url);
+    }
+    addEventListener() {}
+    removeEventListener() {}
+    abort() {
+      this.aborted = true;
+      this.onabort?.();
+    }
+    send(body: any) {
+      this.sent = body;
+      this.onload?.();
+    }
+  }
+
+  beforeEach(() => {
+    MockXhr.last = null;
+    vi.stubGlobal("XMLHttpRequest", MockXhr as any);
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("uploads through the /api/kyc base and returns the document id", async () => {
+    const progress: number[] = [];
+    const result = await uploadKycDocument({
+      kind: "identity",
+      file: new File(["x"], "id.jpg", { type: "image/jpeg" }),
+      onProgress: (p) => progress.push(p),
+    });
+
+    expect(result.id).toBe("doc-1");
+    expect(MockXhr.last?.opened).toEqual(["/api/kyc/upload"]);
+    expect(progress).toContain(100);
+  });
+
+  it("surfaces API error messages with the code", async () => {
+    vi.stubGlobal(
+      "XMLHttpRequest",
+      class extends MockXhr {
+        constructor() {
+          super();
+          this.status = 400;
+          this.responseText = JSON.stringify({
+            code: "BAD_FILE",
+            message: "The file could not be read.",
+          });
+        }
+      } as any,
+    );
+
+    await expect(
+      uploadKycDocument({
+        kind: "identity",
+        file: new File(["x"], "id.jpg", { type: "image/jpeg" }),
+      }),
+    ).rejects.toMatchObject({
+      name: "KycUploadError",
+      code: "BAD_FILE",
+      message: "The file could not be read.",
+    });
+  });
+
+  it("throws when no document id is returned", async () => {
+    vi.stubGlobal(
+      "XMLHttpRequest",
+      class extends MockXhr {
+        constructor() {
+          super();
+          this.responseText = JSON.stringify({ ok: true });
+        }
+      } as any,
+    );
+
+    await expect(
+      uploadKycDocument({
+        kind: "identity",
+        file: new File(["x"], "id.jpg", { type: "image/jpeg" }),
+      }),
+    ).rejects.toMatchObject({ code: "MISSING_DOCUMENT_ID" });
+  });
+});
+
+describe("submitKycDocuments", () => {
+  it("rejects missing document ids", async () => {
+    await expect(
+      submitKycDocuments({ documentIds: ["", "doc-2"] }),
+    ).rejects.toMatchObject({
+      code: "MISSING_DOCUMENT_ID",
+    });
+    expect(mock).not.toHaveBeenCalled();
   });
 });
