@@ -60,11 +60,23 @@ describe("fetchTransaction", () => {
 
   it("falls back to mock data on a network error outside production", async () => {
     vi.stubEnv("NODE_ENV", "development");
+    vi.stubEnv("NEXT_PUBLIC_API_MOCKING", "enabled");
     vi.spyOn(globalThis, "fetch").mockRejectedValue(
       new TypeError("fetch failed"),
     );
     const tx = await fetchTransaction("tx-1");
     expect(tx?.id).toBe("tx-1");
+  });
+
+  it("does not use a network fallback unless explicitly enabled", async () => {
+    vi.stubEnv("NODE_ENV", "development");
+    vi.spyOn(globalThis, "fetch").mockRejectedValue(
+      new TypeError("fetch failed"),
+    );
+
+    await expect(fetchTransaction("tx-1")).rejects.toMatchObject({
+      isNetworkError: true,
+    });
   });
 
   it("rethrows a network error in production", async () => {
@@ -102,11 +114,39 @@ describe("fetchTransactions", () => {
     expect(result).toMatchObject({ total: 21, totalPages: 3, page: 1 });
   });
 
-  it("marks the development fallback", async () => {
+  it(
+    "uses the development fallback only for network errors with mocking enabled",
+    async () => {
+      vi.stubEnv("NODE_ENV", "development");
+      vi.stubEnv("NEXT_PUBLIC_API_MOCKING", "enabled");
+      vi.spyOn(globalThis, "fetch").mockRejectedValue(
+        new TypeError("fetch failed"),
+      );
+      await expect(fetchTransactions()).resolves.toMatchObject({
+        isFallback: true,
+      });
+    },
+  );
+
+  it.each([401, 500])(
+    "surfaces HTTP %s instead of returning mock data in development",
+    async (status) => {
+      vi.stubEnv("NODE_ENV", "development");
+      vi.stubEnv("NEXT_PUBLIC_API_MOCKING", "enabled");
+      mockJson(status, { message: "Request failed" });
+
+      await expect(fetchTransactions()).rejects.toMatchObject({ status });
+    },
+  );
+
+  it("rethrows network errors when development mocking is not enabled", async () => {
     vi.stubEnv("NODE_ENV", "development");
-    mockJson(500, { message: "Internal error" });
-    await expect(fetchTransactions()).resolves.toMatchObject({
-      isFallback: true,
+    vi.spyOn(globalThis, "fetch").mockRejectedValue(
+      new TypeError("fetch failed"),
+    );
+
+    await expect(fetchTransactions()).rejects.toMatchObject({
+      isNetworkError: true,
     });
   });
 

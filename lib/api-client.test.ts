@@ -114,4 +114,32 @@ describe("apiRequest response parsing", () => {
       message: "Request failed with status 500",
     });
   });
+
+  it("serializes query values and omits undefined parameters", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(Response.json({ ok: true }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await apiRequest("/search", {
+      query: {
+        term: "hello world",
+        page: 2,
+        tag: ["one", "two"],
+        ignored: undefined,
+      },
+    });
+
+    const url = new URL(String(fetchMock.mock.calls[0][0]));
+    expect(url.searchParams.toString()).toBe(
+      "term=hello+world&page=2&tag=one&tag=two",
+    );
+  });
+
+  it("serializes an explicit null JSON body", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(Response.json({ ok: true }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await apiRequest("/nullable", { method: "POST", body: null });
+
+    expect(fetchMock.mock.calls[0][1]).toMatchObject({ body: "null" });
+  });
 });

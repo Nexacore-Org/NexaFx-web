@@ -1,18 +1,28 @@
+import { setUnauthorizedHandler } from "./api-client";
+
 const SKIP_REFRESH_PATHS = ["/auth/refresh", "/auth/login"];
 
 type ApiAuthConfig = {
-  refreshToken: () => Promise<void>;
+  onRefresh: () => Promise<void>;
   onAuthFailure: () => void;
 };
 
 let apiAuthConfig: ApiAuthConfig | null = null;
+let refreshInFlight: Promise<boolean> | null = null;
 
 /**
- * Registers the auth callbacks used by the API client. The lower-level
- * 401 handler wiring lives in lib/api-client (see open repair issue).
+ * Registers the auth callbacks used by the API client's 401 retry path.
  */
-export function configureApiClient(config: ApiAuthConfig): void {
+export function configureApiClient(config: ApiAuthConfig | null): void {
   apiAuthConfig = config;
+  setUnauthorizedHandler(
+    config
+      ? (path) =>
+          shouldSkipRefresh(path)
+            ? Promise.resolve(false)
+            : refreshAccessToken()
+      : null,
+  );
 }
 
 /**
@@ -30,27 +40,23 @@ export function shouldSkipRefresh(path: string): boolean {
  * so the app can log the user out.
  */
 export async function refreshAccessToken(): Promise<boolean> {
-  try {
-    const response = await fetch("/api/auth/refresh", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-    });
+  const config = apiAuthConfig;
+  if (!config) return false;
 
-    if (!response.ok) {
-      onAuthFailure();
-      return false;
-    }
-
-    return true;
-  } catch {
-    onAuthFailure();
-    return false;
+  if (!refreshInFlight) {
+    refreshInFlight = config
+      .onRefresh()
+      .then(
+        () => true,
+        () => {
+          config.onAuthFailure();
+          return false;
+        },
+      )
+      .finally(() => {
+        refreshInFlight = null;
+      });
   }
-}
 
-function onAuthFailure(): void {
-  if (typeof window !== "undefined") {
-    window.dispatchEvent(new Event("auth:failure"));
-  }
-  apiAuthConfig?.onAuthFailure();
+  return refreshInFlight;
 }
