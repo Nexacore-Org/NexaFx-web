@@ -14,5 +14,88 @@
     "description": "Yan èdè tí a ń lò lórí gbogbo ojú-ìwé. Èyí yí ipa lórí ọ̀rọ̀ tí a ń hàn àti ọ̀nọ́ àti ọjọ́.",
     "label": "Èdè ojú-ìwé",
     "saved": "A ti ṣe àtúnṣe èdè náà."
+  },
+  "settings": {
+    "title": "Ètò",
+    "nav": {
+      "profile": {
+        "label": "Profaili",
+        "description": "Orúkọ rẹ àti àwọn alaye ìbánisọ̀rọ̀."
+      },
+      "security": {
+        "label": "Ààbò",
+        "description": "Ọ̀rọ̀ aṣínà, ìjẹ́rìísí ìgbésẹ̀ méjì àti àwọn ìgbà tí ń ṣiṣẹ́."
+      },
+      "notifications": {
+        "label": "Ìfitónilétí",
+        "description": "Yan àwọn ìfitónilétí tí o fẹ́ gbà."
+      },
+      "preferences": {
+        "label": "Àwọn àyànfẹ́",
+        "description": "Yan èdè tí a ń lò lórí ojú-òpó náà."
+      },
+      "account": {
+        "label": "Àkọọ́lẹ̀",
+        "description": "Pa àkọọ́lẹ̀ NexaFx rẹ."
+      }
+    },
+    "error": {
+      "heading": "A kò lè gbé abala yìí wọlé",
+      "body": "Nǹkan kan ṣẹlẹ̀ nígbà tí a ń gbé ètò rẹ wọlé. Àkọọ́lẹ̀ rẹ kò ní ìṣòro.",
+      "reference": "Ìtọ́kasí:",
+      "retry": "Gbìyànjú lẹ́ẹ̀kan sí i"
+    },
+    "loading": "Ń gbé ètò wọlé",
+    "justNow": "nísinsìnyí",
+    "unknownDevice": "Ẹ̀rọ àìmọ̀",
+    "unknownTime": "Àkókò àìmọ̀",
+    "unknownDate": "Ọjọ́ àìmọ̀"
+  },
+  "beneficiarySelector": {
+    "chooseRecipient": "Choose saved recipient",
+    "listLabel": "Saved recipients",
+    "searchPlaceholder": "Search recipients…",
+    "clearSearch": "Clear search",
+    "loading": "Loading…",
+    "loadError": "Unable to load saved recipients",
+    "empty": "No saved recipients yet",
+    "noMatches": "No matches",
+    "memo": "Memo: {memo}"
+  },
+  "settingsForms": {
+    "backupCodes": {
+      "enabledOn": "Enabled on",
+      "remaining": "{count} backup codes remaining",
+      "low": "You are running low on backup codes. Regenerate a new set.",
+      "open": "Regenerate backup codes",
+      "dialogDescription": "Your existing backup codes will stop working.",
+      "done": "Done",
+      "codeLabel": "Authenticator code",
+      "submit": "Regenerate",
+      "invalidCode": "That code is not valid.",
+      "failed": "Could not regenerate backup codes."
+    },
+    "dataExport": {
+      "intro": "Request an export of your account data. We'll notify you when it's ready to download.",
+      "request": "Request export",
+      "requesting": "Requesting...",
+      "dialogTitle": "Request data export",
+      "dialogDescription": "Re-enter your password to confirm this request.",
+      "password": "Password",
+      "cancel": "Cancel",
+      "statusHeading": "Export status:",
+      "checking": "Checking...",
+      "download": "Download",
+      "expired": "Your export has expired. You can request a new export.",
+      "loadFailed": "Failed to load export status",
+      "requestFailed": "Failed to request export",
+      "retry": "Retry",
+      "status": {
+        "requested": "Requested",
+        "preparing": "Preparing",
+        "ready": "Ready",
+        "expired": "Expired"
+      }
+    }
   }
 }

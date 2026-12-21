@@ -3,6 +3,7 @@
 import { ScheduleStatusPill } from "./schedule-status-pill";
 import { frequencyLabel } from "@/lib/api/schedules";
 import type { Schedule } from "@/lib/api/schedules";
+import { explorerUrl } from "@/lib/api/horizon";
 
 interface ScheduleListProps {
   schedules: Schedule[];
@@ -80,7 +81,7 @@ export default function ScheduleList({
                   <>
                     {" "}
                     <a
-                      href={`https://stellar.expert/explorer/public/tx/${schedule.lastRun.transactionHash}`}
+                      href={explorerUrl(schedule.lastRun.transactionHash)}
                       target="_blank"
                       rel="noreferrer noopener"
                       className="font-medium underline"

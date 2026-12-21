@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, type FormEvent } from "react";
+import { useTranslations } from "next-intl";
 
 import { Dialog } from "@/components/ui/dialog";
 import { FormError } from "./settings-section";
@@ -11,19 +12,10 @@ import {
   getDataExportStatus,
 } from "@/lib/api/user";
 
-function statusLabel(status: ExportStatus): string {
-  switch (status) {
-    case "requested":
-      return "Requested";
-    case "preparing":
-      return "Preparing";
-    case "ready":
-      return "Ready";
-    case "expired":
-      return "Expired";
-    default:
-      return status;
-  }
+const STATUS_KEYS: ExportStatus[] = ["requested", "preparing", "ready", "expired"];
+
+function statusLabel(status: ExportStatus, t: (key: string) => string): string {
+  return STATUS_KEYS.includes(status) ? t(`status.${status}`) : status;
 }
 
 /**
@@ -34,11 +26,14 @@ function statusLabel(status: ExportStatus): string {
  * polled until it is ready to download or has expired.
  */
 export default function DataExport() {
+  const t = useTranslations("settingsForms.dataExport");
   const [open, setOpen] = useState(false);
   const [exportInfo, setExportInfo] = useState<DataExportRequest | null>(null);
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [reloadKey, setReloadKey] = useState(0);
 
   const close = () => {
     setOpen(false);
@@ -53,10 +48,11 @@ export default function DataExport() {
         const latest = await getDataExportStatus();
         if (mounted) {
           setExportInfo(latest);
+          setLoadError(null);
         }
       } catch {
         if (mounted) {
-          setError("Failed to load export status");
+          setLoadError(t("loadFailed"));
         }
       }
     }
@@ -64,10 +60,12 @@ export default function DataExport() {
     return () => {
       mounted = false;
     };
-  }, []);
+  }, [reloadKey]);
 
   const pollingRequestId =
-    exportInfo?.status === "preparing" ? exportInfo.requestId : null;
+    exportInfo?.status === "requested" || exportInfo?.status === "preparing"
+      ? exportInfo.requestId
+      : null;
 
   // Poll while an export is being prepared. State is only updated from the
   // async callback, never synchronously inside the effect body.
@@ -88,7 +86,7 @@ export default function DataExport() {
 
   const isPending =
     exportInfo?.status === "requested" || exportInfo?.status === "preparing";
-  const isPolling = exportInfo?.status === "preparing";
+  const isPolling = isPending;
   const canDownload =
     exportInfo?.status === "ready" && Boolean(exportInfo.downloadUrl);
 
@@ -101,7 +99,7 @@ export default function DataExport() {
       setExportInfo(res);
       close();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to request export");
+      setError(err instanceof Error ? err.message : t("requestFailed"));
     } finally {
       setLoading(false);
     }
@@ -111,8 +109,7 @@ export default function DataExport() {
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="max-w-prose text-sm text-zinc-600 dark:text-zinc-400">
-          Request an export of your account data. We&apos;ll notify you when
-          it&apos;s ready to download.
+          {t("intro")}
         </p>
         <button
           type="button"
@@ -120,15 +117,24 @@ export default function DataExport() {
           disabled={isPending}
           className="rounded bg-zinc-900 px-4 py-2 text-sm font-medium text-white hover:bg-zinc-700 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-zinc-300"
         >
-          Request export
+          {t("request")}
         </button>
       </div>
+
+      {loadError && (
+        <div role="alert" className="flex items-center gap-3 text-sm text-red-600">
+          <span>{loadError}</span>
+          <button type="button" onClick={() => setReloadKey((k) => k + 1)} className="rounded border px-3 py-1">
+            {t("retry")}
+          </button>
+        </div>
+      )}
 
       <Dialog
         open={open}
         onClose={close}
-        title="Request data export"
-        description="Re-enter your password to confirm this request."
+        title={t("dialogTitle")}
+        description={t("dialogDescription")}
       >
         <form onSubmit={onSubmit} className="space-y-4">
           <div>
@@ -136,7 +142,7 @@ export default function DataExport() {
               className="mb-1 block text-sm font-medium"
               htmlFor="data-export-password"
             >
-              Password
+              {t("password")}
             </label>
             <input
               id="data-export-password"
@@ -158,14 +164,14 @@ export default function DataExport() {
               disabled={loading}
               className="rounded border border-zinc-300 px-4 py-2 text-sm font-medium text-zinc-700 hover:bg-zinc-50 disabled:opacity-50 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-800"
             >
-              Cancel
+              {t("cancel")}
             </button>
             <button
               type="submit"
               disabled={loading || password.length === 0}
               className="rounded bg-zinc-900 px-4 py-2 text-sm font-medium text-white hover:bg-zinc-700 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-zinc-300"
             >
-              {loading ? "Requesting..." : "Request export"}
+              {loading ? t("requesting") : t("request")}
             </button>
           </div>
         </form>
@@ -175,12 +181,12 @@ export default function DataExport() {
         <div className="space-y-2 rounded-lg border border-zinc-200 p-4 dark:border-zinc-800">
           <div className="flex items-center justify-between">
             <p className="text-sm">
-              <span className="font-medium">Export status:</span>{" "}
-              {statusLabel(exportInfo.status)}
+              <span className="font-medium">{t("statusHeading")}</span>{" "}
+              {statusLabel(exportInfo.status, t)}
             </p>
             {isPolling && (
               <p className="text-sm text-zinc-500 dark:text-zinc-400">
-                Checking...
+                {t("checking")}
               </p>
             )}
           </div>
@@ -190,12 +196,12 @@ export default function DataExport() {
               download
               className="inline-flex items-center justify-center rounded bg-zinc-900 px-4 py-2 text-sm font-medium text-white hover:bg-zinc-700 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-zinc-300"
             >
-              Download
+              {t("download")}
             </a>
           )}
           {exportInfo.status === "expired" && (
             <p className="rounded border border-amber-300 bg-amber-50 px-3 py-2 text-sm dark:border-amber-800 dark:bg-amber-950/40">
-              Your export has expired. You can request a new export.
+              {t("expired")}
             </p>
           )}
         </div>

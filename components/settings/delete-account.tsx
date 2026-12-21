@@ -2,10 +2,10 @@
 
 import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useRouter } from "next/navigation";
 import { AccountDeletionBlockedError, deleteAccount } from "../../lib/api/user";
 import { FormError } from "./settings-section";
 import ConfirmDialog from "../ui/confirm-dialog";
+import { useAuth } from "../providers/auth-provider";
 
 const CONFIRMATION_PHRASE = "DELETE";
 
@@ -18,8 +18,8 @@ const CONFIRMATION_PHRASE = "DELETE";
  * and both are cleared once the dialog closes.
  */
 export default function DeleteAccount() {
-  const router = useRouter();
   const queryClient = useQueryClient();
+  const { logout } = useAuth();
 
   const [open, setOpen] = useState(false);
   const [confirmation, setConfirmation] = useState("");
@@ -42,7 +42,8 @@ export default function DeleteAccount() {
       // device cannot render the deleted account's data.
       queryClient.clear();
       close();
-      router.replace("/account-deleted");
+      // #1398: revoke the session cookie and reset AuthProvider before leaving.
+      await logout({ redirectTo: "/account-deleted" });
     },
     onError: (err: Error) => {
       if (err instanceof AccountDeletionBlockedError) {

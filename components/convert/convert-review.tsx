@@ -7,7 +7,7 @@ import { useConvertQuote, type ConvertQuote } from "@/hooks/use-convert-quote";
 import { useRemainingMs } from "@/hooks/use-remaining-ms";
 import { useSubmitOnce } from "@/hooks/use-submit-once";
 import { ApiError } from "@/lib/api-client";
-import { createSwap, type Transaction } from "@/lib/api/transactions";
+import { createSwap } from "@/lib/api/transactions";
 import { formatAmount, formatRate } from "@/lib/convert-amount";
 import { generateIdempotencyKey } from "@/lib/idempotency";
 import { queryKeys } from "@/lib/query-keys";
@@ -16,7 +16,7 @@ export interface ConvertReviewProps {
   values: ConvertValues;
   quote: ConvertQuote;
   onBack: () => void;
-  onSuccess: (transaction: Transaction, quote: ConvertQuote) => void;
+  onSuccess: (result: { transactionId: string }, quote: ConvertQuote) => void;
 }
 
 /** Maps API failures to messages. The entered data is never cleared on error. */
@@ -90,7 +90,7 @@ export function ConvertReview({
     async () => {
       setSwapError(null);
       try {
-        const transaction = await createSwap(
+        const result = await createSwap(
           {
             fromCurrency: values.from,
             toCurrency: values.to,
@@ -102,7 +102,7 @@ export function ConvertReview({
           queryClient.invalidateQueries({ queryKey: queryKeys.wallets }),
           queryClient.invalidateQueries({ queryKey: queryKeys.transactions }),
         ]);
-        onSuccess(transaction, active);
+        onSuccess(result, active);
       } catch (error) {
         if (describeSwapError(error).quoteExpired) setServerSaysExpired(true);
         setSwapError(error);

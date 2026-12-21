@@ -39,6 +39,10 @@ export interface KycStatusResponse {
   rejectionReason: string | null;
   /** True when the API has published limits; the table is hidden if false. */
   limitsAvailable: boolean;
+  /** ISO-4217 currency code for tier limits (e.g. "NGN", "USD"), or null if omitted. */
+  currency: string | null;
+  /** ID of the user's current tier, or null if the API does not return one. */
+  currentTier: string | null;
   tiers: KycTier[];
   /** Null unless a verification method is currently required. */
   requiredMethod: "bvn" | "nin" | "document" | null;
@@ -63,11 +67,18 @@ function str(value: unknown): string | null {
   return typeof value === "string" && value.length > 0 ? value : null;
 }
 
+function currencyCode(value: unknown): string | null {
+  const raw = str(value)?.trim().toUpperCase();
+  return raw && /^[A-Z]{3}\$/.test(raw) ? raw : null;
+}
+
 export function normaliseKycStatus(raw: unknown): KycStatusResponse {
   const empty: KycStatusResponse = {
     status: "not_started",
     rejectionReason: null,
     limitsAvailable: false,
+    currency: null,
+    currentTier: null,
     tiers: [],
     requiredMethod: null,
   };
@@ -88,9 +99,9 @@ export function normaliseKycStatus(raw: unknown): KycStatusResponse {
 
     // Limits are only rendered when the API actually sent numbers; nothing is
     // inferred or invented.
-    const perTransaction = num(tier.perTransaction);
-    const perDay = num(tier.perDay);
-    const perMonth = num(tier.perMonth);
+    const perTransaction = num(tier.perTransaction ?? tier.per_transaction);
+    const perDay = num(tier.perDay ?? tier.per_day);
+    const perMonth = num(tier.perMonth ?? tier.per_month);
     const hasAny = [perTransaction, perDay, perMonth].some(
       (v) => v !== undefined,
     );
@@ -104,16 +115,27 @@ export function normaliseKycStatus(raw: unknown): KycStatusResponse {
     ];
   });
 
+  const requiredMethodRaw = data.requiredMethod ?? data.required_method;
   const requiredMethod = ["bvn", "nin", "document"].includes(
-    data.requiredMethod as string,
+    requiredMethodRaw as string,
   )
-    ? (data.requiredMethod as KycStatusResponse["requiredMethod"])
+    ? (requiredMethodRaw as KycStatusResponse["requiredMethod"])
     : null;
+
+  const currency = currencyCode(
+    data.currency ?? data.baseCurrency ?? data.base_currency ?? data.accountCurrency,
+  );
+  const currentTier = str(data.currentTier ?? data.current_tier ?? data.tier);
 
   return {
     status,
-    rejectionReason: status === "rejected" ? str(data.rejectionReason) : null,
-    limitsAvailable: data.limitsAvailable === true,
+    rejectionReason:
+      status === "rejected"
+        ? str(data.rejectionReason ?? data.rejection_reason)
+        : null,
+    limitsAvailable: (data.limitsAvailable ?? data.limits_available) === true,
+    currency,
+    currentTier,
     tiers,
     requiredMethod,
   };
@@ -223,57 +245,187 @@ function mapIdentityError(err: unknown): never {
 
   throw new IdentityVerificationError(
     "unknown",
-    "We could not verify that number right now.",
+    "We could not verify your identity at this time. Please try again.",
   );
 }
 
+export interface UploadKycDocumentResult {
+  id: string;
+}
+
+export class KycUploadError extends Error {
+  code: string | null;
+  status: number | null;
+
+  constructor(
+    message: string,
+    opts?: { code?: string | null; status?: number | null },
+  ) {
+    super(message);
+    this.name = "KycUploadError";
+    this.code = opts?.code ?? null;
+    this.status = opts?.status ?? null;
+  }
+}
+
+function mapUploadError(status: number, body: unknown): KycUploadError {
+  const data =
+    body && typeof body === "object" ? (body as Record<string, unknown>) : null;
+  const code = typeof data?.code === "string" ? data.code : null;
+  const serverMessage =
+    typeof data?.message === "string"
+      ? data.message
+      : typeof data?.error === "string"
+        ? data.error
+        : null;
+
+  if (status === 413) {
+    return new KycUploadError(
+      serverMessage ?? "This file is too large to upload.",
+      { code: code ?? "FILE_TOO_LARGE", status },
+    );
+  }
+  if (status === 415 || code === "UNSUPPORTED_FILE_TYPE") {
+    return new KycUploadError(
+      serverMessage ?? "This file type is not supported.",
+      { code: code ?? "UNSUPPORTED_FILE_TYPE", status },
+    );
+  }
+  if (status === 400) {
+    return new KycUploadError(
+      serverMessage ?? "The upload request was invalid. Please check the file and try again.",
+      { code, status },
+    );
+  }
+  if (status === 401 || status === 403) {
+    return new KycUploadError(
+      serverMessage ?? "You are not authorized to upload this document.",
+      { code, status },
+    );
+  }
+  return new KycUploadError(
+    serverMessage ?? "We could not upload your document. Please try again.",
+    { code, status },
+  );
+}
+
+export interface UploadKycDocumentOptions extends KycDocumentUpload {
+  onProgress?: (percent: number) => void;
+  timeoutMs?: number;
+}
+
 /**
- * Upload one KYC document as multipart/form-data with progress reporting and
- * cancellation. Progress is null when the browser does not expose a readable
- * upload stream.
+ * Upload a KYC document to the same /api/kyc/* base as other KYC calls.
+ * Reports real upload progress when `onProgress` is provided. Combines the
+ * caller signal with a timeout so stalled uploads fail with a clear error.
  */
 export async function uploadKycDocument({
   kind,
   file,
   signal,
   onProgress,
-}: KycDocumentUpload & { onProgress?: UploadProgress }): Promise<{
-  id: string;
-}> {
-  const base = process.env.NEXT_PUBLIC_API_URL?.replace(/\/$/, "") ?? "/api";
+  timeoutMs = 60000,
+}: UploadKycDocumentOptions): Promise<UploadKycDocumentResult> {
+  const formData = new FormData();
+  formData.append("file", file);
+  formData.append("kind", kind);
 
-  const form = new FormData();
-  form.append("kind", kind);
-  form.append("file", file);
+  const timeoutSignal = AbortSignal.timeout(timeoutMs);
+  const combinedSignal = signal
+    ? AbortSignal.any([signal, timeoutSignal])
+    : timeoutSignal;
 
-  const response = await fetch(`${base}/kyc/documents`, {
-    method: "POST",
-    body: form,
-    credentials: "include",
-    signal: signal ?? AbortSignal.timeout(60_000),
+  return await new Promise<UploadKycDocumentResult>((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open("POST", "/api/kyc/upload");
+    xhr.responseType = "text";
+
+    const onAbort = () => {
+      xhr.abort();
+    };
+    combinedSignal.addEventListener("abort", onAbort, { once: true });
+
+    xhr.upload.onprogress = (event) => {
+      if (!onProgress) return;
+      if (event.lengthComputable && event.total > 0) {
+        onProgress(Math.min(100, Math.round((event.loaded / event.total) * 100)));
+      }
+    };
+
+    xhr.onerror = () => {
+      combinedSignal.removeEventListener("abort", onAbort);
+      reject(
+        new KycUploadError(
+          "Network error while uploading. Please check your connection and try again.",
+          { code: "NETWORK_ERROR" },
+        ),
+      );
+    };
+
+    xhr.onabort = () => {
+      combinedSignal.removeEventListener("abort", onAbort);
+      if (signal?.aborted) {
+        reject(new KycUploadError("Upload was cancelled.", { code: "UPLOAD_CANCELLED" }));
+      } else {
+        reject(new KycUploadError("The upload timed out. Please try again.", { code: "UPLOAD_TIMEOUT" }));
+      }
+    };
+
+    xhr.onload = () => {
+      combinedSignal.removeEventListener("abort", onAbort);
+      const raw = xhr.responseText ?? "";
+      let body: unknown = null;
+      if (raw.length > 0) {
+        try {
+          body = JSON.parse(raw);
+        } catch {
+          body = raw;
+        }
+      }
+
+      if (xhr.status < 200 || xhr.status >= 300) {
+        reject(mapUploadError(xhr.status, body));
+        return;
+      }
+
+      const data =
+        body && typeof body === "object" ? (body as Record<string, unknown>) : null;
+      const id =
+        typeof data?.id === "string"
+          ? data.id
+          : typeof data?.documentId === "string"
+            ? data.documentId
+            : null;
+      if (!id) {
+        reject(
+          new KycUploadError(
+            "The server did not return a document ID. Please try again.",
+            { code: "MISSING_DOCUMENT_ID", status: xhr.status },
+          ),
+        );
+        return;
+      }
+
+      onProgress?.(100);
+      resolve({ id });
+    };
+
+    xhr.send(formData);
   });
-
-  if (!response.ok) {
-    throw new ApiError({
-      status: response.status,
-      code: null,
-      message: "That file could not be uploaded.",
-      details: null,
-      isNetworkError: false,
-    });
-  }
-
-  const data = (await response.json()) as { id?: unknown };
-  onProgress?.(100);
-  return { id: typeof data.id === "string" ? data.id : "" };
 }
 
-export async function submitKycDocuments(input: {
+export async function submitKycDocuments(payload: {
   documentIds: string[];
 }): Promise<KycStatusResponse> {
-  const data = await apiRequest<unknown>("/api/kyc/documents/submit", {
+  if (payload.documentIds.some((id) => !id)) {
+    throw new KycUploadError(
+      "A document upload is missing an ID. Please re-upload the documents.",
+      { code: "MISSING_DOCUMENT_ID" },
+    );
+  }
+  const data = await apiRequest<unknown>("/api/kyc/submit", {
     method: "POST",
-    body: input,
+    body: { documentIds: payload.documentIds },
   });
   return normaliseKycStatus(data);
 }

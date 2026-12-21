@@ -1,6 +1,7 @@
 "use client";
 
 import { Suspense, useState } from "react";
+import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 
 function ResetPasswordForm() {
@@ -12,10 +13,17 @@ function ResetPasswordForm() {
   const [confirmPassword, setConfirmPassword] = useState("");
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
+  const [linkExpired, setLinkExpired] = useState(false);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError("");
+
+    if (!code) {
+      setError("Invalid or expired code");
+      return;
+    }
+
     setPending(true);
 
     if (newPassword !== confirmPassword) {
@@ -28,17 +36,26 @@ function ResetPasswordForm() {
       const res = await fetch("/api/auth/reset-password", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ code, newPassword }),
+        body: JSON.stringify({ token: code, password: newPassword }),
         credentials: "include",
       });
 
-      if (res.status === 401) {
-        setError("Invalid or expired code");
+      const data = await res.json().catch(() => null);
+
+      if (
+        (res.status === 400 && data?.code === "INVALID_TOKEN") ||
+        res.status === 401
+      ) {
+        setLinkExpired(true);
         return;
       }
 
       if (!res.ok) {
-        setError("Failed to reset password");
+        setError(
+          typeof data?.message === "string"
+            ? data.message
+            : "Failed to reset password",
+        );
         return;
       }
 
@@ -49,6 +66,23 @@ function ResetPasswordForm() {
       setPending(false);
     }
   };
+
+  if (!code || linkExpired) {
+    return (
+      <div className="max-w-md p-6" data-testid="invalid-or-expired">
+        <h2>Reset Password</h2>
+        <p className="mt-4 text-sm text-gray-700">
+          This password reset link is invalid or has expired.
+        </p>
+        <Link
+          href="/forgot-password"
+          className="mt-4 inline-block rounded bg-green-600 px-4 py-2 text-sm font-medium text-white hover:bg-green-700"
+        >
+          Request a new link
+        </Link>
+      </div>
+    );
+  }
 
   return (
     <div className="max-w-md p-6">

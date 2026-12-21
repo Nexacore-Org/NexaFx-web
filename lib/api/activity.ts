@@ -38,16 +38,20 @@ export interface ActivityPage {
   cursor: string | null;
 }
 
-const DAY = new Intl.DateTimeFormat("en", {
-  weekday: "long",
-  day: "numeric",
-  month: "long",
-  year: "numeric",
-});
-
-export function formatDay(iso: string): string {
+/** Day heading in the active locale (#1236). */
+export function formatDay(
+  iso: string,
+  locale = "en",
+  unknown = "Unknown date",
+): string {
   const date = new Date(iso);
-  return Number.isNaN(date.getTime()) ? "Unknown date" : DAY.format(date);
+  if (Number.isNaN(date.getTime())) return unknown;
+  return new Intl.DateTimeFormat(locale, {
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+  }).format(date);
 }
 
 export function dayKey(iso: string): string {
@@ -80,6 +84,19 @@ export function groupByDay(
  * Event types worth drawing attention to. Flagged with text, not colour
  * alone, so the distinction survives greyscale and screen readers.
  */
+const ACTIVITY_EVENT_TYPES: ActivityEventType[] = [
+  "login",
+  "login_failed",
+  "logout",
+  "password_changed",
+  "password_reset",
+  "two_factor_enabled",
+  "two_factor_disabled",
+  "new_device",
+  "session_revoked",
+  "account_updated",
+];
+
 export const NOTABLE_EVENT_TYPES: ActivityEventType[] = [
   "login_failed",
   "new_device",
@@ -102,6 +119,8 @@ export const EVENT_FILTERS: {
   { value: "two_factor_enabled", label: "2FA enabled" },
   { value: "two_factor_disabled", label: "2FA disabled" },
   { value: "session_revoked", label: "Sessions revoked" },
+  { value: "logout", label: "Sign-outs" },
+  { value: "account_updated", label: "Account updates" },
 ];
 
 export function describeEvent(event: ActivityEvent): string {
@@ -138,13 +157,21 @@ function normaliseEvent(raw: unknown): ActivityEvent | null {
   const entry = raw as Record<string, unknown>;
 
   const id = typeof entry.id === "string" ? entry.id : null;
-  const occurredAt =
-    typeof entry.occurredAt === "string" ? entry.occurredAt : null;
+  const occurredAtRaw = entry.occurredAt ?? entry.occurred_at;
+  const occurredAt = typeof occurredAtRaw === "string" ? occurredAtRaw : null;
   const type = typeof entry.type === "string" ? entry.type : null;
 
-  if (!id || !occurredAt || !type) return null;
+  if (
+    !id ||
+    !occurredAt ||
+    !type ||
+    !ACTIVITY_EVENT_TYPES.includes(type as ActivityEventType)
+  ) {
+    return null;
+  }
 
   const redacted = entry.redacted === true;
+  const ipAddressRaw = entry.ipAddress ?? entry.ip_address;
 
   return {
     id,
@@ -155,7 +182,7 @@ function normaliseEvent(raw: unknown): ActivityEvent | null {
     // A redacted payload must not leak through a partial response.
     device: redacted || typeof entry.device !== "string" ? null : entry.device,
     ipAddress:
-      redacted || typeof entry.ipAddress !== "string" ? null : entry.ipAddress,
+      redacted || typeof ipAddressRaw !== "string" ? null : ipAddressRaw,
     redacted,
   };
 }
@@ -183,8 +210,8 @@ export async function fetchActivity(options: {
     .map(normaliseEvent)
     .filter((e): e is ActivityEvent => e !== null);
 
-  const cursor =
-    typeof container.nextCursor === "string" ? container.nextCursor : null;
+  const cursorRaw = container.nextCursor ?? container.next_cursor;
+  const cursor = typeof cursorRaw === "string" ? cursorRaw : null;
 
   return { events, cursor };
 }

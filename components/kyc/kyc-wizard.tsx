@@ -1,10 +1,13 @@
 "use client";
 
-import { useState, useRef } from "react";
+import { useState, useRef, useMemo } from "react";
 import StepModal, { StepModalStep } from "@/components/ui/step-modal";
 import { FileDropzone } from "@/components/kyc/file-dropzone";
 import { IdentityNumberStep } from "@/components/kyc/identity-number-step";
 import { uploadKycDocument, submitKycDocuments } from "@/lib/api/kyc";
+import { BvnStep } from "@/components/kyc/bvn-step";
+import { NinStep } from "@/components/kyc/nin-step";
+import { uploadKycDocument, submitKycDocuments, KycUploadError } from "@/lib/api/kyc";
 
 export interface KycWizardProps {
   open: boolean;
@@ -36,6 +39,7 @@ export function KycWizard({
   const [uploadProgress, setUploadProgress] = useState<number | null>(null);
   const [isUploading, setIsUploading] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
+  const [uploadStatus, setUploadStatus] = useState<string | null>(null);
   const abortControllerRef = useRef<AbortController | null>(null);
 
   const resetState = () => {
@@ -46,6 +50,7 @@ export function KycWizard({
     setUploadProgress(null);
     setIsUploading(false);
     setUploadError(null);
+    setUploadStatus(null);
     setStepIndex(0);
     if (abortControllerRef.current) {
       abortControllerRef.current.abort();
@@ -64,47 +69,69 @@ export function KycWizard({
 
     setIsUploading(true);
     setUploadError(null);
-    setUploadProgress(10);
+    setUploadProgress(0);
 
     const controller = new AbortController();
     abortControllerRef.current = controller;
 
+    const overall = (fileIndex: number, filePercent: number) => {
+      // 3 files => each is 1/3 of progress; reserve last 5% for submit
+      const perFile = 95 / 3;
+      const pct = Math.min(
+        95,
+        Math.round(fileIndex * perFile + (filePercent / 100) * perFile),
+      );
+      setUploadProgress(pct);
+    };
+
     try {
-      // 1. Upload ID file
-      setUploadProgress(20);
+      setUploadStatus("Uploading ID document...");
       const idRes = await uploadKycDocument({
         kind: "identity",
         file: idFile,
         signal: controller.signal,
+        onProgress: (p) => overall(0, p),
       });
 
-      // 2. Upload Selfie file
-      setUploadProgress(50);
+      setUploadStatus("Uploading selfie...");
       const selfieRes = await uploadKycDocument({
         kind: "selfie",
         file: selfieFile,
         signal: controller.signal,
+        onProgress: (p) => overall(1, p),
       });
 
-      // 3. Upload Proof of Address file
-      setUploadProgress(80);
+      setUploadStatus("Uploading proof of address...");
       const addressRes = await uploadKycDocument({
         kind: "proof_of_address",
         file: addressFile,
         signal: controller.signal,
+        onProgress: (p) => overall(2, p),
       });
 
-      // 4. Submit all documents for review
-      setUploadProgress(95);
+      setUploadStatus("Submitting for review...");
+      setUploadProgress(97);
       await submitKycDocuments({
-        documentIds: [idRes.id, selfieRes.id, addressRes.id].filter(Boolean),
+        documentIds: [idRes.id, selfieRes.id, addressRes.id],
       });
 
       setUploadProgress(100);
       resetState();
       onComplete();
     } catch (err) {
-      if (controller.signal.aborted) {
+      if (err instanceof KycUploadError) {
+        if (err.code === "UPLOAD_CANCELLED") {
+          setUploadError("Upload was cancelled.");
+        } else if (err.code === "UPLOAD_TIMEOUT") {
+          setUploadError(
+            "The upload timed out. Please check your connection and try again.",
+          );
+        } else {
+          setUploadError(err.message);
+        }
+      } else if (err instanceof DOMException && err.name === "AbortError") {
+        setUploadError("Upload was cancelled.");
+      } else if (controller.signal.aborted) {
         setUploadError("Upload was cancelled.");
       } else {
         setUploadError(
@@ -115,6 +142,7 @@ export function KycWizard({
       }
     } finally {
       setIsUploading(false);
+      setUploadStatus(null);
       abortControllerRef.current = null;
     }
   };
@@ -225,6 +253,11 @@ export function KycWizard({
               onChange={setIdFile}
               disabled={isUploading}
             />
+            {!idFile && (
+              <p className="text-xs text-zinc-500 dark:text-zinc-400">
+                An ID document is required to continue.
+              </p>
+            )}
           </div>
         ),
       },
@@ -244,6 +277,11 @@ export function KycWizard({
               onChange={setSelfieFile}
               disabled={isUploading}
             />
+            {!selfieFile && (
+              <p className="text-xs text-zinc-500 dark:text-zinc-400">
+                A selfie photo is required to continue.
+              </p>
+            )}
           </div>
         ),
       },
@@ -262,6 +300,11 @@ export function KycWizard({
               onChange={setAddressFile}
               disabled={isUploading}
             />
+            {!addressFile && (
+              <p className="text-xs text-zinc-500 dark:text-zinc-400">
+                A proof of address document is required to continue.
+              </p>
+            )}
           </div>
         ),
       },
@@ -314,11 +357,17 @@ export function KycWizard({
               </span>
             </label>
 
+            {!consentGiven && !isUploading && (
+              <p className="text-xs text-zinc-500 dark:text-zinc-400">
+                Please confirm the declaration to submit.
+              </p>
+            )}
+
             {isUploading && (
               <div className="space-y-2">
                 <div className="flex justify-between text-xs text-zinc-500">
-                  <span>Uploading files...</span>
-                  <span>{uploadProgress}%</span>
+                  <span>{uploadStatus ?? "Uploading files..."}</span>
+                  <span>{uploadProgress ?? 0}%</span>
                 </div>
                 <div className="h-2 w-full overflow-hidden rounded-full bg-zinc-100 dark:bg-zinc-800">
                   <div
@@ -354,6 +403,17 @@ export function KycWizard({
   const hideFooter =
     (selectedMethod === "bvn" || selectedMethod === "nin") && stepIndex === 1;
 
+  const canAdvance = useMemo(() => {
+    if (selectedMethod !== "document") return true;
+    const stepId = steps[stepIndex]?.id;
+    if (stepId === "id_doc") return Boolean(idFile);
+    if (stepId === "selfie") return Boolean(selfieFile);
+    if (stepId === "proof_address") return Boolean(addressFile);
+    if (stepId === "review")
+      return Boolean(idFile && selfieFile && addressFile && consentGiven);
+    return true;
+  }, [selectedMethod, steps, stepIndex, idFile, selfieFile, addressFile, consentGiven]);
+
   return (
     <StepModal
       open={open}
@@ -368,6 +428,7 @@ export function KycWizard({
       }
       busy={isUploading}
       hideFooter={hideFooter}
+      canAdvance={canAdvance}
     />
   );
 }

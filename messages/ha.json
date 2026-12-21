@@ -14,5 +14,88 @@
     "description": "Zaɓi harshen da ake amfani da shi a ko'ina. Wannan yana shafi rubutun da kuma tsarin adireshin lambobi da kwanaki.",
     "label": "Harshen gidan",
     "saved": "An sabunta harshen."
+  },
+  "settings": {
+    "title": "Saituna",
+    "nav": {
+      "profile": {
+        "label": "Bayanan martaba",
+        "description": "Sunanka da bayanan tuntuɓa."
+      },
+      "security": {
+        "label": "Tsaro",
+        "description": "Kalmar sirri, tabbatarwa mai matakai biyu da zaman da ke aiki."
+      },
+      "notifications": {
+        "label": "Sanarwa",
+        "description": "Zaɓi sanarwar da kake karɓa."
+      },
+      "preferences": {
+        "label": "Zaɓuɓɓuka",
+        "description": "Zaɓi harshen da ake amfani da shi a shafin."
+      },
+      "account": {
+        "label": "Asusu",
+        "description": "Rufe asusunka na NexaFx."
+      }
+    },
+    "error": {
+      "heading": "Ba a iya loda wannan sashe ba",
+      "body": "An sami matsala wajen loda saitunanka. Asusunka bai shafu ba.",
+      "reference": "Lamba:",
+      "retry": "Sake gwadawa"
+    },
+    "loading": "Ana loda saituna",
+    "justNow": "yanzu",
+    "unknownDevice": "Na'ura da ba a sani ba",
+    "unknownTime": "Lokaci da ba a sani ba",
+    "unknownDate": "Kwanan wata da ba a sani ba"
+  },
+  "beneficiarySelector": {
+    "chooseRecipient": "Choose saved recipient",
+    "listLabel": "Saved recipients",
+    "searchPlaceholder": "Search recipients…",
+    "clearSearch": "Clear search",
+    "loading": "Loading…",
+    "loadError": "Unable to load saved recipients",
+    "empty": "No saved recipients yet",
+    "noMatches": "No matches",
+    "memo": "Memo: {memo}"
+  },
+  "settingsForms": {
+    "backupCodes": {
+      "enabledOn": "Enabled on",
+      "remaining": "{count} backup codes remaining",
+      "low": "You are running low on backup codes. Regenerate a new set.",
+      "open": "Regenerate backup codes",
+      "dialogDescription": "Your existing backup codes will stop working.",
+      "done": "Done",
+      "codeLabel": "Authenticator code",
+      "submit": "Regenerate",
+      "invalidCode": "That code is not valid.",
+      "failed": "Could not regenerate backup codes."
+    },
+    "dataExport": {
+      "intro": "Request an export of your account data. We'll notify you when it's ready to download.",
+      "request": "Request export",
+      "requesting": "Requesting...",
+      "dialogTitle": "Request data export",
+      "dialogDescription": "Re-enter your password to confirm this request.",
+      "password": "Password",
+      "cancel": "Cancel",
+      "statusHeading": "Export status:",
+      "checking": "Checking...",
+      "download": "Download",
+      "expired": "Your export has expired. You can request a new export.",
+      "loadFailed": "Failed to load export status",
+      "requestFailed": "Failed to request export",
+      "retry": "Retry",
+      "status": {
+        "requested": "Requested",
+        "preparing": "Preparing",
+        "ready": "Ready",
+        "expired": "Expired"
+      }
+    }
   }
 }

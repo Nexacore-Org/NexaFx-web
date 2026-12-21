@@ -19,48 +19,69 @@ export interface FileDropzoneProps {
   disabled?: boolean;
 }
 
-/**
- * Checks magic bytes of the file to verify format beyond just the extension:
- * JPEG: FF D8 FF
- * PNG: 89 50 4E 47
- * PDF: 25 50 44 46 (%PDF)
- */
-async function validateFileSignature(file: File): Promise<boolean> {
+type DetectedType = "image/jpeg" | "image/png" | "application/pdf" | null;
+
+async function detectFileType(file: File): Promise<DetectedType> {
   try {
     const slice = file.slice(0, 4);
     const buffer = await slice.arrayBuffer();
     const bytes = new Uint8Array(buffer);
 
-    // JPEG
     if (bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff)
-      return true;
-    // PNG
+      return "image/jpeg";
     if (
       bytes[0] === 0x89 &&
       bytes[1] === 0x50 &&
       bytes[2] === 0x4e &&
       bytes[3] === 0x47
     )
-      return true;
-    // PDF (%PDF)
+      return "image/png";
     if (
       bytes[0] === 0x25 &&
       bytes[1] === 0x50 &&
       bytes[2] === 0x44 &&
       bytes[3] === 0x46
     )
-      return true;
-
-    return false;
+      return "application/pdf";
+    return null;
   } catch {
-    // If arrayBuffer reading fails, fall back to mime check
-    return ["image/jpeg", "image/png", "application/pdf"].includes(file.type);
+    const fallback = ["image/jpeg", "image/png", "application/pdf"] as const;
+    return fallback.includes(file.type as (typeof fallback)[number])
+      ? (file.type as DetectedType)
+      : null;
   }
+}
+
+function parseAccept(accept: string): string[] {
+  return accept
+    .split(",")
+    .map((s) => s.trim().toLowerCase())
+    .filter(Boolean);
+}
+
+function typeAllowed(detected: DetectedType, accept: string): boolean {
+  if (!detected) return false;
+  const allowed = parseAccept(accept);
+  if (allowed.length === 0) return true;
+  return allowed.includes(detected);
+}
+
+function acceptLabel(accept: string): string {
+  const parts = parseAccept(accept);
+  const names = parts
+    .map((p) => {
+      if (p === "image/jpeg") return "JPG";
+      if (p === "image/png") return "PNG";
+      if (p === "application/pdf") return "PDF";
+      return p;
+    })
+    .filter((v, i, a) => a.indexOf(v) === i);
+  return names.length > 0 ? names.join(", ") : "JPG, PNG, PDF";
 }
 
 export function FileDropzone({
   label,
-  description = "Supported formats: JPG, PNG, PDF (max 5 MB)",
+  description,
   accept = "image/jpeg,image/png,application/pdf",
   maxSizeMb = 5,
   value,
@@ -69,10 +90,17 @@ export function FileDropzone({
 }: FileDropzoneProps) {
   const [isDragging, setIsDragging] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const inputId = useId();
 
   const maxSizeBytes = maxSizeMb * 1024 * 1024;
+  const effectiveDescription =
+    description ?? `Supported formats: ${acceptLabel(accept)} (max ${maxSizeMb} MB)`;
+
+  const previewUrl = useMemo(() => {
+    if (!value || !value.type.startsWith("image/")) return null;
+    return URL.createObjectURL(value);
+  }, [value]);
 
   useEffect(() => {
     return () => {
@@ -84,30 +112,23 @@ export function FileDropzone({
     async (file: File) => {
       setErrorMessage(null);
 
-      // Check size
       if (file.size > maxSizeBytes) {
         setErrorMessage(`File is too large. Maximum size is ${maxSizeMb} MB.`);
+        if (inputRef.current) inputRef.current.value = "";
         return;
       }
 
-      // Check mime type & magic numbers
-      const isValid = await validateFileSignature(file);
-      if (!isValid) {
-        setErrorMessage(
-          "Invalid file type. Please upload a valid JPG, PNG, or PDF.",
-        );
+      const detected = await detectFileType(file);
+      if (!detected || !typeAllowed(detected, accept)) {
+        const allowed = acceptLabel(accept);
+        setErrorMessage(`Invalid file type. Please upload a valid ${allowed} file.`);
+        if (inputRef.current) inputRef.current.value = "";
         return;
-      }
-
-      if (file.type.startsWith("image/")) {
-        setPreviewUrl(URL.createObjectURL(file));
-      } else {
-        setPreviewUrl(null);
       }
 
       onChange(file);
     },
-    [maxSizeBytes, maxSizeMb, onChange],
+    [accept, maxSizeBytes, maxSizeMb, onChange],
   );
 
   const onDragOver = (e: DragEvent<HTMLDivElement>) => {
@@ -142,8 +163,6 @@ export function FileDropzone({
   };
 
   const onRemove = () => {
-    if (previewUrl) URL.revokeObjectURL(previewUrl);
-    setPreviewUrl(null);
     onChange(null);
     setErrorMessage(null);
     if (inputRef.current) inputRef.current.value = "";
@@ -152,7 +171,10 @@ export function FileDropzone({
   return (
     <div className="w-full space-y-2">
       <div className="flex items-center justify-between">
-        <label className="text-sm font-medium text-zinc-900 dark:text-zinc-100">
+        <label
+          htmlFor={inputId}
+          className="text-sm font-medium text-zinc-900 dark:text-zinc-100"
+        >
           {label}
         </label>
         {value && !disabled && (
@@ -181,6 +203,7 @@ export function FileDropzone({
           tabIndex={disabled ? -1 : 0}
           role="button"
           aria-label={`Upload ${label}`}
+          aria-controls={inputId}
           className={`flex cursor-pointer flex-col items-center justify-center rounded-lg border-2 border-dashed p-6 text-center transition ${
             isDragging
               ? "border-blue-500 bg-blue-50/50 dark:bg-blue-950/20"
@@ -189,6 +212,7 @@ export function FileDropzone({
         >
           <input
             ref={inputRef}
+            id={inputId}
             type="file"
             accept={accept}
             onChange={onFileInputChange}
@@ -214,7 +238,7 @@ export function FileDropzone({
             Click to upload or drag & drop
           </p>
           <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
-            {description}
+            {effectiveDescription}
           </p>
         </div>
       ) : (
@@ -223,7 +247,7 @@ export function FileDropzone({
             // eslint-disable-next-line @next/next/no-img-element
             <img
               src={previewUrl}
-              alt="Uploaded preview"
+              alt={`Preview of ${value.name}`}
               className="h-14 w-14 rounded-md border border-zinc-200 object-cover dark:border-zinc-700"
             />
           ) : (
@@ -254,6 +278,7 @@ export function FileDropzone({
 
           <input
             ref={inputRef}
+            id={inputId}
             type="file"
             accept={accept}
             onChange={onFileInputChange}

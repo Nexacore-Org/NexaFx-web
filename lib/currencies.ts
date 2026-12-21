@@ -82,3 +82,33 @@ export function formatCode(code: string): string {
   const currency = getCurrency(code);
   return currency ? currency.symbol : code;
 }
+
+/**
+ * Currencies supported for withdrawals. Derived from the canonical currency
+ * registry so the success screen never references a non-existent constant.
+ */
+export const WITHDRAWAL_SUCCESS_CURRENCIES: Currency[] = Object.values(
+  currencies,
+);
+/**
+ * #1385: the single money formatter. `symbol: false` gives the bare number
+ * (what lib/money used to return) and `compact` gives 1.2K-style output.
+ */
+export function formatMoney(
+  amount: number | string,
+  code: string,
+  options: { locale?: string; symbol?: boolean; compact?: boolean } = {}
+): string {
+  const currency = getCurrency(code);
+  const numeric = typeof amount === "string" ? parseFloat(amount) : amount;
+  const value = Number.isFinite(numeric) ? numeric : 0;
+  const decimals = currency ? currency.decimals : 2;
+  const formatted = options.compact
+    ? new Intl.NumberFormat(options.locale ?? "en-US", { notation: "compact", maximumFractionDigits: 1 }).format(value)
+    : value.toLocaleString(options.locale ?? "en-US", {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: decimals,
+      });
+  if (options.symbol === false) return formatted;
+  return currency ? `${currency.symbol}${formatted}` : `${formatted} ${code.toUpperCase()}`;
+}

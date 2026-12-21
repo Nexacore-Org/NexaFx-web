@@ -1,53 +1,48 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { EmptyState } from "@/components/ui/empty-state";
 import { CreateAlertDialog } from "@/components/alerts/create-alert-dialog";
 import { AlertList } from "@/components/alerts/alert-list";
 import {
   type CreateAlertInput,
-  type RateAlert,
   createAlert,
   deleteAlert,
   listAlerts,
 } from "@/lib/api/alerts";
+import { queryKeys } from "@/lib/query-keys";
+
+const DEFAULT_MAX_ALERTS = 20;
 
 export default function AlertsPage() {
-  const [alerts, setAlerts] = useState<RateAlert[]>([]);
-  const [maxAlerts, setMaxAlerts] = useState(20);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const queryClient = useQueryClient();
+  const [actionError, setActionError] = useState<string | null>(null);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [creating, setCreating] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
 
-  const refresh = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const res = await listAlerts();
-      setAlerts(res.alerts);
-      setMaxAlerts(res.maxAlerts);
-    } catch (err) {
-      setError(
-        err instanceof Error ? err.message : "Failed to load rate alerts.",
-      );
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+  const {
+    data,
+    isLoading,
+    isError,
+    error,
+    refetch,
+  } = useQuery({
+    queryKey: queryKeys.alerts,
+    queryFn: listAlerts,
+  });
 
-  useEffect(() => {
-    void refresh();
-  }, [refresh]);
-
+  const alerts = data?.alerts ?? [];
+  const maxAlerts = data?.maxAlerts ?? DEFAULT_MAX_ALERTS;
   const atLimit = alerts.length >= maxAlerts;
 
   async function handleCreate(input: CreateAlertInput) {
     setCreating(true);
+    setActionError(null);
     try {
-      const created = await createAlert(input);
-      setAlerts((prev) => [created, ...prev]);
+      await createAlert(input);
+      await queryClient.invalidateQueries({ queryKey: queryKeys.alerts });
     } finally {
       setCreating(false);
     }
@@ -55,17 +50,21 @@ export default function AlertsPage() {
 
   async function handleDelete(id: string) {
     setDeletingId(id);
+    setActionError(null);
     try {
       await deleteAlert(id);
-      setAlerts((prev) => prev.filter((a) => a.id !== id));
+      await queryClient.invalidateQueries({ queryKey: queryKeys.alerts });
     } catch (err) {
-      setError(
+      setActionError(
         err instanceof Error ? err.message : "Failed to delete alert.",
       );
     } finally {
       setDeletingId(null);
     }
   }
+
+  const loadError =
+    error instanceof Error ? error.message : "Failed to load rate alerts.";
 
   return (
     <div className="mx-auto max-w-3xl space-y-6 px-4 py-8 sm:px-6">
@@ -76,9 +75,7 @@ export default function AlertsPage() {
           </h1>
           <p className="mt-1 text-sm text-zinc-500 dark:text-zinc-400">
             Get notified when a pair crosses your target rate.
-            {maxAlerts > 0
-              ? ` ${alerts.length}/${maxAlerts} used.`
-              : null}
+            {maxAlerts > 0 ? ` ${alerts.length}/${maxAlerts} used.` : null}
           </p>
         </div>
         <button
@@ -101,13 +98,13 @@ export default function AlertsPage() {
         </p>
       )}
 
-      {error && (
+      {actionError && (
         <p role="alert" className="text-sm text-red-600 dark:text-red-400">
-          {error}
+          {actionError}
         </p>
       )}
 
-      {loading ? (
+      {isLoading ? (
         <div
           className="space-y-3"
           role="status"
@@ -121,6 +118,13 @@ export default function AlertsPage() {
             />
           ))}
         </div>
+      ) : isError ? (
+        <EmptyState
+          variant="error"
+          title="Couldn't load rate alerts"
+          description={loadError}
+          retry={() => void refetch()}
+        />
       ) : alerts.length === 0 ? (
         <EmptyState
           variant="empty"

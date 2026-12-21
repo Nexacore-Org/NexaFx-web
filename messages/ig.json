@@ -14,5 +14,88 @@
     "description": "Họrọ ọụọọ a ga-eji na saịtị ahụ. Nke a ga-emetụta edemede na ọtụtụ nọmba na ụbọchị.",
     "label": "Ọụọọ saịtị",
     "saved": "Emelitela ọụọọ ahụ."
+  },
+  "settings": {
+    "title": "Ntọala",
+    "nav": {
+      "profile": {
+        "label": "Profaịlụ",
+        "description": "Aha gị na nkọwa kọntaktị gị."
+      },
+      "security": {
+        "label": "Nchekwa",
+        "description": "Okwuntughe, nkwenye nzọụkwụ abụọ na nnọkọ ndị na-arụ ọrụ."
+      },
+      "notifications": {
+        "label": "Ọkwa",
+        "description": "Họrọ ọkwa ị na-anata."
+      },
+      "preferences": {
+        "label": "Mmasị",
+        "description": "Họrọ asụsụ eji na saịtị ahụ."
+      },
+      "account": {
+        "label": "Akaụntụ",
+        "description": "Mechie akaụntụ NexaFx gị."
+      }
+    },
+    "error": {
+      "heading": "Enweghị ike ibunye ngalaba a",
+      "body": "Ihe mehiere mgbe a na-ebunye ntọala gị. Akaụntụ gị adịghị emetụta.",
+      "reference": "Ntụaka:",
+      "retry": "Nwaa ọzọ"
+    },
+    "loading": "Na-ebunye ntọala",
+    "justNow": "ugbu a",
+    "unknownDevice": "Ngwaọrụ amaghị",
+    "unknownTime": "Oge amaghị",
+    "unknownDate": "Ụbọchị amaghị"
+  },
+  "beneficiarySelector": {
+    "chooseRecipient": "Choose saved recipient",
+    "listLabel": "Saved recipients",
+    "searchPlaceholder": "Search recipients…",
+    "clearSearch": "Clear search",
+    "loading": "Loading…",
+    "loadError": "Unable to load saved recipients",
+    "empty": "No saved recipients yet",
+    "noMatches": "No matches",
+    "memo": "Memo: {memo}"
+  },
+  "settingsForms": {
+    "backupCodes": {
+      "enabledOn": "Enabled on",
+      "remaining": "{count} backup codes remaining",
+      "low": "You are running low on backup codes. Regenerate a new set.",
+      "open": "Regenerate backup codes",
+      "dialogDescription": "Your existing backup codes will stop working.",
+      "done": "Done",
+      "codeLabel": "Authenticator code",
+      "submit": "Regenerate",
+      "invalidCode": "That code is not valid.",
+      "failed": "Could not regenerate backup codes."
+    },
+    "dataExport": {
+      "intro": "Request an export of your account data. We'll notify you when it's ready to download.",
+      "request": "Request export",
+      "requesting": "Requesting...",
+      "dialogTitle": "Request data export",
+      "dialogDescription": "Re-enter your password to confirm this request.",
+      "password": "Password",
+      "cancel": "Cancel",
+      "statusHeading": "Export status:",
+      "checking": "Checking...",
+      "download": "Download",
+      "expired": "Your export has expired. You can request a new export.",
+      "loadFailed": "Failed to load export status",
+      "requestFailed": "Failed to request export",
+      "retry": "Retry",
+      "status": {
+        "requested": "Requested",
+        "preparing": "Preparing",
+        "ready": "Ready",
+        "expired": "Expired"
+      }
+    }
   }
 }

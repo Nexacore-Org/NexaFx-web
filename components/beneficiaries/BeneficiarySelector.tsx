@@ -1,7 +1,14 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
-import { Search, ChevronDown, X, Users } from "lucide-react";
+import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { useTranslations } from "next-intl";
+import {
+  SearchIcon,
+  ChevronDownIcon,
+  XIcon,
+  UsersIcon,
+} from "@/components/ui/icons";
 import { cn } from "@/lib/utils";
 import {
   getBeneficiaries,
@@ -30,28 +37,19 @@ export function BeneficiarySelector({
   currency,
   disabled = false,
 }: BeneficiarySelectorProps) {
+  const t = useTranslations("beneficiarySelector");
   const [isOpen, setIsOpen] = useState(false);
   const [query, setQuery] = useState("");
-  const [beneficiaries, setBeneficiaries] = useState<Beneficiary[]>([]);
-  const [isLoading, setIsLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
 
-  const load = useCallback(async () => {
-    setIsLoading(true);
-    setError(null);
-    try {
-      const list = await getBeneficiaries();
-      setBeneficiaries(list);
-    } catch {
-      setError("Unable to load saved recipients");
-    } finally {
-      setIsLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    if (isOpen) load();
-  }, [isOpen, load]);
+  const {
+    data: beneficiaries = [],
+    isLoading,
+    isError,
+  } = useQuery({
+    queryKey: ["beneficiaries"],
+    queryFn: getBeneficiaries,
+    enabled: BENEFICIARIES_ENABLED && isOpen,
+  });
 
   if (!BENEFICIARIES_ENABLED) return null;
 
@@ -87,10 +85,10 @@ export function BeneficiarySelector({
         )}
       >
         <div className="flex items-center gap-2">
-          <Users className="size-4" />
-          <span>Choose saved recipient</span>
+          <UsersIcon className="size-4" />
+          <span>{t("chooseRecipient")}</span>
         </div>
-        <ChevronDown
+        <ChevronDownIcon
           className={cn(
             "size-4 transition-transform",
             isOpen && "rotate-180",
@@ -101,7 +99,7 @@ export function BeneficiarySelector({
       {isOpen && (
         <div
           role="listbox"
-          aria-label="Saved recipients"
+          aria-label={t("listLabel")}
           className={cn(
             "absolute z-50 left-0 right-0 mt-1",
             "bg-popover border border-border rounded-xl shadow-lg",
@@ -111,12 +109,12 @@ export function BeneficiarySelector({
           {/* Search */}
           <div className="sticky top-0 p-2 bg-popover border-b border-border">
             <div className="relative">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 size-3.5 text-muted-foreground" />
+              <SearchIcon className="absolute left-3 top-1/2 -translate-y-1/2 size-3.5 text-muted-foreground" />
               <input
                 type="text"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                placeholder="Search recipients…"
+                placeholder={t("searchPlaceholder")}
                 autoFocus
                 className={cn(
                   "w-full pl-8 pr-8 py-1.5 text-sm",
@@ -129,9 +127,9 @@ export function BeneficiarySelector({
                   type="button"
                   onClick={() => setQuery("")}
                   className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
-                  aria-label="Clear search"
+                  aria-label={t("clearSearch")}
                 >
-                  <X className="size-3.5" />
+                  <XIcon className="size-3.5" />
                 </button>
               )}
             </div>
@@ -140,17 +138,17 @@ export function BeneficiarySelector({
           {/* Content */}
           {isLoading ? (
             <div className="p-4 text-center text-sm text-muted-foreground">
-              Loading…
+              {t("loading")}
             </div>
-          ) : error ? (
+          ) : isError ? (
             <div className="p-4 text-center text-sm text-destructive">
-              {error}
+              {t("loadError")}
             </div>
           ) : filtered.length === 0 ? (
             <div className="p-4 text-center text-sm text-muted-foreground">
               {beneficiaries.length === 0
-                ? "No saved recipients yet"
-                : "No matches"}
+                ? t("empty")
+                : t("noMatches")}
             </div>
           ) : (
             filtered.map((b) => (
@@ -176,7 +174,7 @@ export function BeneficiarySelector({
                     </p>
                     {b.memo && (
                       <p className="text-xs text-muted-foreground mt-0.5">
-                        Memo: {b.memo}
+                        {t("memo", { memo: b.memo })}
                       </p>
                     )}
                   </div>

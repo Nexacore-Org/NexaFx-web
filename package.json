@@ -22,6 +22,18 @@
     "lighthouse": "lhci autorun",
     "verify": "npm run lint && npm run type-check && npm run check:nav && npm run build",
     "test": "vitest run"
+    "check:bundle": "node scripts/check-bundle-budget.mjs",
+    "check:unused": "knip",
+    "check:prod-env": "node scripts/check-production-env.mjs",
+    "check:audit-exceptions": "node scripts/check-audit-exceptions.mjs",
+    "audit:prod": "npm audit --omit=dev --json > audit.json; node scripts/check-audit-exceptions.mjs --audit audit.json",
+    "test": "npm run test:unit && npm run test:node",
+    "test:unit": "vitest run",
+    "test:node": "node --test __tests__/*.test.mjs scripts/__tests__/*.test.mjs",
+    "e2e": "playwright test",
+    "e2e:ui": "playwright test --ui",
+    "verify": "npm run lint && npm run type-check && npm run check:nav && npm run check:audit-exceptions && npm run build && npm run check:bundle",
+    "lighthouse": "npm run build && lhci autorun"
   },
   "lint-staged": {
     "*.{ts,tsx,js,mjs}": [
@@ -35,17 +47,19 @@
     "@hookform/resolvers": "^5.9.1",
     "@tanstack/react-query": "^5.104.3",
     "jspdf": "^4.2.1",
-    "next": "16.4.0",
+    "next": "16.6.0",
     "next-intl": "^4.14.9",
     "qrcode": "^1.5.4",
     "react": "19.3.0",
     "react-dom": "19.3.0",
     "react-hook-form": "^7.90.0",
     "recharts": "^3.10.1",
-    "zod": "^3.25.76"
+    "server-only": "^0.0.1",
+    "zod": "^4.0.0"
   },
   "devDependencies": {
     "@lhci/cli": "^0.14.0",
+    "@playwright/test": "^1.49.0",
     "@tailwindcss/turbopack": "^4",
     "@testing-library/jest-dom": "^7.0.1",
     "@testing-library/react": "^16.3.3",
@@ -55,10 +69,11 @@
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "eslint": "^10",
-    "eslint-config-next": "16.4.0",
+    "eslint-config-next": "16.6.0",
     "eslint-config-prettier": "^10.1.8",
     "husky": "^9.1.7",
     "jsdom": "^29.1.1",
+    "knip": "^6.46.1",
     "lint-staged": "^17.6.0",
     "prettier": "^3.9.10",
     "prettier-plugin-tailwindcss": "^0.8.1",

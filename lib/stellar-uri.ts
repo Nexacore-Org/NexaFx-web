@@ -30,7 +30,9 @@ export interface StellarUriParseResult {
   error?: string;
 }
 
-const STELLAR_URI_PREFIX = "web+stellar:pay";
+const STELLAR_URI_PREFIX = "web+stellar:pay?";
+const VALID_MEMO_TYPES = new Set(["TEXT", "ID", "HASH", "RETURN"]);
+const POSITIVE_DECIMAL = /^\d+(?:\.\d+)?$/;
 
 /**
  * Parse a QR code string into structured Stellar payment data.
@@ -48,20 +50,29 @@ export function parseStellarUri(raw: string): StellarUriParseResult {
     return { valid: false, error: "Empty QR code" };
   }
 
+  const lower = value.toLowerCase();
+
   // Plain Stellar address
-  if (!value.startsWith("web+")) {
+  if (!lower.startsWith("web+")) {
     const validation = validateStellarAddress(value);
     if (validation.valid) {
       return { valid: true, destination: value };
     }
-    return { valid: false, error: validation.error ?? "Invalid QR code content" };
-  }
-
-  // Must be a web+stellar:pay URI
-  if (!value.toLowerCase().startsWith("web+stellar:pay")) {
     return {
       valid: false,
-      error: "Unsupported Stellar URI type. Only 'pay' operations are supported.",
+      error: validation.error ?? "Invalid QR code content",
+    };
+  }
+
+  // Must be exactly a web+stellar:pay URI with a query string.
+  if (!lower.startsWith(STELLAR_URI_PREFIX)) {
+    if (lower === "web+stellar:pay") {
+      return { valid: false, error: "Stellar URI is missing parameters" };
+    }
+    return {
+      valid: false,
+      error:
+        "Unsupported Stellar URI type. Only 'pay' operations are supported.",
     };
   }
 
@@ -80,7 +91,10 @@ export function parseStellarUri(raw: string): StellarUriParseResult {
 
   const destination = params.get("destination") ?? "";
   if (!destination) {
-    return { valid: false, error: "Stellar URI is missing the destination address" };
+    return {
+      valid: false,
+      error: "Stellar URI is missing the destination address",
+    };
   }
 
   const addressValidation = validateStellarAddress(destination);
@@ -91,14 +105,51 @@ export function parseStellarUri(raw: string): StellarUriParseResult {
     };
   }
 
+  const amount = params.get("amount");
+  if (amount !== null) {
+    const numericAmount = Number(amount);
+    if (
+      !POSITIVE_DECIMAL.test(amount) ||
+      !Number.isFinite(numericAmount) ||
+      numericAmount <= 0
+    ) {
+      return {
+        valid: false,
+        error: "Invalid amount: must be a positive decimal",
+      };
+    }
+  }
+
+  const memoType = params.get("memo_type");
+  if (memoType !== null) {
+    const normalisedMemoType = memoType.toUpperCase().replace(/^MEMO_/, "");
+    if (!VALID_MEMO_TYPES.has(normalisedMemoType)) {
+      return {
+        valid: false,
+        error: "Invalid memo_type: must be one of text, id, hash or return",
+      };
+    }
+  }
+
+  const assetIssuer = params.get("asset_issuer");
+  if (assetIssuer !== null) {
+    const issuerValidation = validateStellarAddress(assetIssuer);
+    if (!issuerValidation.valid) {
+      return {
+        valid: false,
+        error: `Invalid asset issuer: ${issuerValidation.error}`,
+      };
+    }
+  }
+
   return {
     valid: true,
     destination,
     memo: params.get("memo") ?? undefined,
-    memoType: params.get("memo_type") ?? undefined,
+    memoType: memoType ?? undefined,
     assetCode: params.get("asset_code") ?? undefined,
-    assetIssuer: params.get("asset_issuer") ?? undefined,
-    amount: params.get("amount") ?? undefined,
+    assetIssuer: assetIssuer ?? undefined,
+    amount: amount ?? undefined,
   };
 }
 
@@ -109,6 +160,6 @@ export function parseStellarUri(raw: string): StellarUriParseResult {
 export function looksLikeStellarContent(value: string): boolean {
   const v = value.trim();
   if (v.startsWith("G") && v.length === 56) return true;
-  if (v.toLowerCase().startsWith(STELLAR_URI_PREFIX)) return true;
+  if (v.toLowerCase().startsWith("web+stellar:pay")) return true;
   return false;
 }

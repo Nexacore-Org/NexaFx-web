@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { Dialog } from "@/components/ui/dialog";
 import { DEFAULT_PAIRS, getRates } from "@/lib/api/exchange-rates";
 import {
@@ -8,6 +9,7 @@ import {
   type CreateAlertInput,
   validateAlertInput,
 } from "@/lib/api/alerts";
+import { queryKeys } from "@/lib/query-keys";
 
 type Props = {
   open: boolean;
@@ -28,30 +30,19 @@ export function CreateAlertDialog({
   const [direction, setDirection] = useState<AlertDirection>("above");
   const [targetRate, setTargetRate] = useState("");
   const [note, setNote] = useState("");
-  const [currentRate, setCurrentRate] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [loadingRate, setLoadingRate] = useState(false);
 
-  useEffect(() => {
-    if (!open) return;
-    let cancelled = false;
-    setLoadingRate(true);
-    getRates([pair])
-      .then((res) => {
-        if (cancelled) return;
-        const quote = res.quotes.find((q) => q.pair === pair);
-        setCurrentRate(quote?.rate ?? null);
-      })
-      .catch(() => {
-        if (!cancelled) setCurrentRate(null);
-      })
-      .finally(() => {
-        if (!cancelled) setLoadingRate(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [open, pair]);
+  const {
+    data: rateData,
+    isFetching: loadingRate,
+  } = useQuery({
+    queryKey: queryKeys.alertRate(pair),
+    queryFn: () => getRates([pair]),
+    enabled: Boolean(open && pair),
+  });
+
+  const currentRate =
+    rateData?.quotes.find((quote) => quote.pair === pair)?.rate ?? null;
 
   async function handleSubmit(event: React.FormEvent) {
     event.preventDefault();

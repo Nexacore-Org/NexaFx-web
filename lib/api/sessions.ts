@@ -29,7 +29,9 @@ export interface RawSession {
   browser?: unknown;
   location?: unknown;
   lastActiveAt?: unknown;
+  last_active_at?: unknown;
   createdAt?: unknown;
+  created_at?: unknown;
   current?: unknown;
 }
 
@@ -49,7 +51,7 @@ export function normaliseSessions(raw: unknown): UserSession[] {
   for (const entry of raw as RawSession[]) {
     if (!entry || typeof entry !== "object") continue;
     const id = str(entry.id);
-    const lastActiveAt = str(entry.lastActiveAt);
+    const lastActiveAt = str(entry.lastActiveAt ?? entry.last_active_at);
     if (!id || !lastActiveAt) continue;
 
     sessions.push({
@@ -58,7 +60,7 @@ export function normaliseSessions(raw: unknown): UserSession[] {
       browser: str(entry.browser),
       location: str(entry.location),
       lastActiveAt,
-      createdAt: str(entry.createdAt),
+      createdAt: str(entry.createdAt ?? entry.created_at),
       current: entry.current === true,
     });
   }
@@ -75,11 +77,14 @@ export async function fetchSessions(): Promise<UserSession[]> {
 }
 
 export async function revokeSession(sessionId: string): Promise<void> {
-  await apiRequest(`/api/auth/sessions/${encodeURIComponent(sessionId)}`, {
-    method: "DELETE",
-  });
+  await apiRequest<void>(
+    `/api/auth/sessions/${encodeURIComponent(sessionId)}`,
+    {
+      method: "DELETE",
+    },
+  );
 }
 
 export async function revokeOtherSessions(): Promise<void> {
-  await apiRequest("/api/auth/sessions", { method: "DELETE" });
+  await apiRequest<void>("/api/auth/sessions", { method: "DELETE" });
 }

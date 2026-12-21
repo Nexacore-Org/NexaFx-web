@@ -105,7 +105,7 @@ describe("ConvertReview", () => {
   });
 
   it("reports success only after the API resolves", async () => {
-    const pending = deferred<{ id: string; referenceId: string }>();
+    const pending = deferred<{ transactionId: string }>();
     createSwap.mockReturnValue(pending.promise);
     const { onSuccess } = renderReview(makeQuote());
 
@@ -116,17 +116,14 @@ describe("ConvertReview", () => {
     expect(onSuccess).not.toHaveBeenCalled();
 
     await act(async () => {
-      pending.resolve({ id: "tx-1", referenceId: "REF-1" });
+      pending.resolve({ transactionId: "tx-1" });
     });
     await waitFor(() => expect(onSuccess).toHaveBeenCalledTimes(1));
-    expect(onSuccess.mock.calls[0][0]).toEqual({
-      id: "tx-1",
-      referenceId: "REF-1",
-    });
+    expect(onSuccess.mock.calls[0][0]).toEqual({ transactionId: "tx-1" });
   });
 
   it("sends one request with an idempotency key on a double click", async () => {
-    const pending = deferred<{ id: string; referenceId: string }>();
+    const pending = deferred<{ transactionId: string }>();
     createSwap.mockReturnValue(pending.promise);
     renderReview(makeQuote());
 
@@ -144,7 +141,7 @@ describe("ConvertReview", () => {
   });
 
   it("invalidates balances and transactions on success", async () => {
-    createSwap.mockResolvedValue({ id: "tx-1", referenceId: "REF-1" });
+    createSwap.mockResolvedValue({ transactionId: "tx-1" });
     const { invalidate, onSuccess } = renderReview(makeQuote());
 
     fireEvent.click(screen.getByRole("button", { name: "Confirm conversion" }));
@@ -242,7 +239,7 @@ describe("ConvertReview", () => {
         isNetworkError: false,
       }),
     );
-    createSwap.mockResolvedValueOnce({ id: "tx-1", referenceId: "REF-1" });
+    createSwap.mockResolvedValueOnce({ transactionId: "tx-1" });
     renderReview(makeQuote());
 
     fireEvent.click(screen.getByRole("button", { name: "Confirm conversion" }));

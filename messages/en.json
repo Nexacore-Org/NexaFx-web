@@ -14,5 +14,88 @@
     "description": "Choose the language used across the site. This affects visible text and how numbers and dates are formatted.",
     "label": "Site language",
     "saved": "Language updated."
+  },
+  "settings": {
+    "title": "Settings",
+    "nav": {
+      "profile": {
+        "label": "Profile",
+        "description": "Your name and contact details."
+      },
+      "security": {
+        "label": "Security",
+        "description": "Password, two-factor authentication and active sessions."
+      },
+      "notifications": {
+        "label": "Notifications",
+        "description": "Choose which notifications you receive."
+      },
+      "preferences": {
+        "label": "Preferences",
+        "description": "Choose the language used across the site."
+      },
+      "account": {
+        "label": "Account",
+        "description": "Close your NexaFx account."
+      }
+    },
+    "error": {
+      "heading": "This section could not be loaded",
+      "body": "Something went wrong while loading your settings. Your account is unaffected.",
+      "reference": "Reference:",
+      "retry": "Try again"
+    },
+    "loading": "Loading settings",
+    "justNow": "just now",
+    "unknownDevice": "Unknown device",
+    "unknownTime": "Unknown time",
+    "unknownDate": "Unknown date"
+  },
+  "beneficiarySelector": {
+    "chooseRecipient": "Choose saved recipient",
+    "listLabel": "Saved recipients",
+    "searchPlaceholder": "Search recipients…",
+    "clearSearch": "Clear search",
+    "loading": "Loading…",
+    "loadError": "Unable to load saved recipients",
+    "empty": "No saved recipients yet",
+    "noMatches": "No matches",
+    "memo": "Memo: {memo}"
+  },
+  "settingsForms": {
+    "backupCodes": {
+      "enabledOn": "Enabled on",
+      "remaining": "{count} backup codes remaining",
+      "low": "You are running low on backup codes. Regenerate a new set.",
+      "open": "Regenerate backup codes",
+      "dialogDescription": "Your existing backup codes will stop working.",
+      "done": "Done",
+      "codeLabel": "Authenticator code",
+      "submit": "Regenerate",
+      "invalidCode": "That code is not valid.",
+      "failed": "Could not regenerate backup codes."
+    },
+    "dataExport": {
+      "intro": "Request an export of your account data. We'll notify you when it's ready to download.",
+      "request": "Request export",
+      "requesting": "Requesting...",
+      "dialogTitle": "Request data export",
+      "dialogDescription": "Re-enter your password to confirm this request.",
+      "password": "Password",
+      "cancel": "Cancel",
+      "statusHeading": "Export status:",
+      "checking": "Checking...",
+      "download": "Download",
+      "expired": "Your export has expired. You can request a new export.",
+      "loadFailed": "Failed to load export status",
+      "requestFailed": "Failed to request export",
+      "retry": "Retry",
+      "status": {
+        "requested": "Requested",
+        "preparing": "Preparing",
+        "ready": "Ready",
+        "expired": "Expired"
+      }
+    }
   }
 }

@@ -19,7 +19,7 @@ export interface RateAlert {
   direction: AlertDirection;
   targetRate: number;
   note?: string;
-  createdAt: string;
+  createdAt: string | null;
   /** Optional live mid rate when the API includes it */
   currentRate?: number;
   /** true when the threshold has already been crossed */
@@ -41,25 +41,26 @@ export interface CreateAlertInput {
 
 const DEFAULT_MAX_ALERTS = 20;
 
-function normalizeAlert(entry: unknown): RateAlert | null {
+export function normalizeAlert(entry: unknown): RateAlert | null {
   if (!entry || typeof entry !== "object") return null;
   const r = entry as Record<string, unknown>;
   if (typeof r.id !== "string" || typeof r.pair !== "string") return null;
   const direction = r.direction === "below" ? "below" : "above";
   const targetRate = Number(r.targetRate ?? r.target_rate);
   if (!Number.isFinite(targetRate) || targetRate <= 0) return null;
+  const createdAt =
+    typeof r.createdAt === "string"
+      ? r.createdAt
+      : typeof r.created_at === "string"
+        ? r.created_at
+        : null;
   return {
     id: r.id,
     pair: r.pair,
     direction,
     targetRate,
     note: typeof r.note === "string" ? r.note : undefined,
-    createdAt:
-      typeof r.createdAt === "string"
-        ? r.createdAt
-        : typeof r.created_at === "string"
-          ? r.created_at
-          : new Date().toISOString(),
+    createdAt: createdAt && createdAt.trim().length > 0 ? createdAt : null,
     currentRate:
       typeof r.currentRate === "number"
         ? r.currentRate
